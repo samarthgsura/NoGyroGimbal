@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STARFORGE SIL simulator</title>
+<meta name="claude:search" content="Interactive software-in-the-loop simulator for a 3D-printed two-axis servo stabilization gimbal on a ball-joint stand, drawn from its CAD parts and emulating an ESP32-S3 control loop at 500 Hz with two virtual MPU6500 IMUs and two SG90 servos. Users orbit a 3D gimbal, tune PID and feed-forward gains, inject sensor and servo faults, watch live oscilloscope traces and run a ten-test verification suite. Styled as a quiet graphite bench instrument; also called a gimbal simulator, SIL test bench or flight control sandbox.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Graphite bench instrument: quiet chrome, colour only in the 3D parts, the traces and real state */
+:root{color-scheme:light dark;
+--bg:light-dark(#fafafa,#141415);--panel:light-dark(#ffffff,#19191b);--deep:light-dark(#f1f1f2,#0f0f10);--raised:light-dark(#f4f4f5,#232325);
+--ink:light-dark(#171717,#ededed);--soft:light-dark(#525252,#a1a1a6);--mute:light-dark(#6e6e73,#85858b);--line:light-dark(#e4e4e7,#2a2a2d);
+--blue:light-dark(#2459b8,#6ea2f0);--teal:light-dark(#4f7d65,#8fb5a0);--grey:light-dark(#a8a8ad,#5f5f65);
+--green:light-dark(#16a34a,#4cc38a);--amber:light-dark(#b45309,#e2a336);--red:light-dark(#dc2626,#e5484d);
+--ease:cubic-bezier(.22,1,.36,1);--mono:"IBM Plex Mono",ui-monospace,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{background:var(--bg);color:var(--ink)}
+body{margin:0;font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:500;letter-spacing:0}
+p{margin:0}
+button{line-height:1.2}
+.num,.tab-n{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.wrap{max-width:1440px;margin:0 auto;padding-inline:max(16px,2.5vw)}
+header.bar{position:sticky;top:0;z-index:5;background:var(--deep);border-bottom:1px solid var(--line)}
+header.bar .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;min-height:60px;padding-block:8px}
+.brand{font-size:16px;font-weight:600;line-height:1.2}
+.brand span{font-weight:400;font-size:13px;color:var(--mute);margin-left:12px}
+.state{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500;min-width:120px}
+.lamp{width:8px;height:8px;border-radius:4px;background:var(--mute);flex:none}
+.state.ACTIVE .lamp{background:var(--green)}.state.DEGRADED .lamp{background:var(--amber)}.state.SAFE_LOCK .lamp{background:var(--red)}
+.state.DEGRADED{color:var(--amber)}.state.SAFE_LOCK{color:var(--red)}
+.clock{font-size:16px;color:var(--ink)}
+.cores{font-size:12px;color:var(--mute);display:flex;flex-direction:column;line-height:16px}
+.cores b{font-weight:400;color:var(--soft)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+button,select{font:500 14px "IBM Plex Sans",system-ui,sans-serif;min-height:36px;border-radius:8px;cursor:pointer}
+button{background:var(--raised);color:var(--ink);border:1px solid var(--line);padding:0 16px;transition:background-color .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease),transform .12s var(--ease)}
+button:hover{border-color:var(--mute)}
+button:active{transform:scale(.98)}
+button:disabled{opacity:.55;cursor:default}
+button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.primary:hover{background:var(--soft);border-color:var(--soft)}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,canvas:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+nav.tabs{border-bottom:1px solid var(--line)}
+nav.tabs .wrap{display:flex;gap:4px;overflow-x:auto}
+nav.tabs button{background:none;border:0;border-bottom:2px solid transparent;color:var(--mute);padding:0 12px;border-radius:0;min-height:44px;flex:none}
+nav.tabs button:hover{color:var(--soft)}
+nav.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.hero{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;padding-block:24px 16px}
+.view{margin:0;background:var(--deep);border:1px solid var(--line);border-radius:12px;position:relative;overflow:hidden}
+#gimbal{display:block;width:100%;height:clamp(320px,40vw,540px);cursor:grab;touch-action:none}
+#gimbal:active{cursor:grabbing}
+.view figcaption{padding:8px 16px 12px;font-size:13px;line-height:20px;color:var(--mute);border-top:1px solid var(--line)}
+.labels{position:absolute;left:0;top:0;right:0;pointer-events:none}
+.lab{position:absolute;font-size:12px;line-height:16px;background:color-mix(in srgb,var(--panel) 86%,transparent);color:var(--soft);border:1px solid var(--line);padding:2px 8px;border-radius:4px;white-space:nowrap;transform:translate(-50%,-130%)}
+.lab.hot{color:var(--amber);border-color:var(--amber)}
+.nogl{position:absolute;left:16px;top:16px;right:16px;font-size:14px;color:var(--mute)}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-content:start}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.kpi span{display:block;font-size:13px;line-height:20px;color:var(--soft)}
+.kpi b{display:block;font:500 clamp(20px,1.6vw,24px)/1.2 var(--mono);font-variant-numeric:tabular-nums;margin-top:4px;letter-spacing:-.01em}
+.kpi i{display:block;font-style:normal;font-size:12px;line-height:16px;color:var(--mute);margin-top:4px}
+.kpi.lead b{color:var(--blue)}
+.ops{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:16px;padding-bottom:32px}
+.scope{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:12px}
+.scope-h{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;align-items:baseline}
+.scope h3{margin:0;font-size:14px}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--mute)}
+.key i{display:inline-block;width:16px;height:0;border-top:2px solid;vertical-align:middle;margin-right:4px}
+.key i.d{border-top-style:dashed}
+.scope canvas{display:block;width:100%;height:172px;margin-top:8px}
+.foot{font-size:12px;line-height:16px;color:var(--mute);margin:0}
+aside.controls{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px 16px 16px;align-self:start}
+aside.controls h3{font-size:13px;margin:20px 0 4px;color:var(--mute);font-weight:500}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:center;margin:4px 0}
+.row label{font-size:14px;color:var(--soft)}
+.row output{font:400 13px var(--mono);font-variant-numeric:tabular-nums;color:var(--ink)}
+.row input[type=range]{grid-column:span 2;width:100%;height:24px;accent-color:var(--blue)}
+.sw{display:flex;align-items:center;justify-content:space-between;min-height:40px;font-size:14px;gap:12px}
+.sw input{width:16px;height:16px;accent-color:var(--blue);flex:none}
+select{font-weight:400;background:var(--raised);color:var(--ink);border:1px solid var(--line);padding:0 12px;width:100%;min-height:40px}
+.pidgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+.pidgrid b{font-size:13px;font-weight:500}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding-block:24px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 20px}
+.card h2{margin:0 0 4px;font-size:16px}
+.card .sub{margin:0 0 12px;font-size:13px;line-height:20px;color:var(--mute)}
+.card label{font-size:13px;color:var(--soft)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+td,th{padding:8px 0;border-bottom:1px solid var(--line);text-align:left;color:var(--soft)}
+tr:last-child td{border-bottom:0}
+td.n{text-align:right;font:400 13px var(--mono);font-variant-numeric:tabular-nums;color:var(--ink);padding-left:12px}
+.health.bad{color:var(--red)}.health.warn{color:var(--amber)}
+.log{font-size:13px;max-height:280px;overflow:auto;margin:0;padding:0;list-style:none;color:var(--soft)}
+.log li{padding:6px 0;border-bottom:1px solid var(--line)}
+.log b{font:400 12px var(--mono);color:var(--mute);margin-right:12px}
+.tests{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:16px;padding-bottom:32px}
+.test h3{margin:0;font-size:15px;display:flex;gap:12px;align-items:center;justify-content:space-between}
+.test p{margin:8px 0;font-size:13px;line-height:20px;color:var(--soft)}
+.test .m{font:400 12px/18px var(--mono);color:var(--ink)}
+.test .key{margin:4px 0 12px}
+.pill{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:500;color:var(--mute);flex:none}
+.pill::before{content:"";width:8px;height:8px;border-radius:4px;background:var(--line)}
+.pill.pass{color:var(--green)}.pill.pass::before{background:var(--green)}
+.pill.fail{color:var(--red)}.pill.fail::before{background:var(--red)}
+.test canvas{display:block;width:100%;height:140px;margin-top:8px}
+.suitebar{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding-block:24px 8px}
+.suitebar h2{margin:0;font-size:24px;line-height:1.2}
+.prog{flex:1 1 200px;height:4px;background:var(--line);border-radius:2px;overflow:hidden}
+.prog div{height:100%;width:0;background:var(--blue);transition:width .3s var(--ease)}
+.intro{font-size:13px;line-height:20px;color:var(--mute);margin:0 0 16px;max-width:72ch}
+.notes{border-top:1px solid var(--line);margin-top:16px;padding-block:24px 48px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:24px;font-size:14px;color:var(--soft)}
+.notes h2{font-size:14px;margin:0 0 8px;color:var(--ink)}.notes ul{margin:0;padding-left:16px}.notes li{margin:4px 0}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px;width:min(760px,94vw);padding:20px}
+dialog::backdrop{background:rgb(0 0 0/.5)}
+dialog h2{margin:0 0 4px;font-size:16px}
+dialog textarea{width:100%;height:260px;font:12px/1.5 var(--mono);background:var(--deep);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.seg button{border:0;border-radius:0;background:none;color:var(--mute);min-height:34px}
+.seg button[aria-pressed=true]{background:var(--raised);color:var(--ink)}
+.linkst{font-size:12px;line-height:16px;color:var(--mute);display:flex;align-items:center;gap:8px}
+.linkst .lamp{background:var(--mute)}.linkst.on .lamp{background:var(--green)}.linkst.on{color:var(--soft)}
+.hwbtns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.hwbtns button{padding:0 8px}
+.jog{display:grid;grid-template-columns:56px minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center;font-size:14px;color:var(--soft)}
+.jog select{min-height:36px}
+.gains{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.gains label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--soft)}
+.gains input,.cmd input{font:400 13px var(--mono);background:var(--raised);color:var(--ink);border:1px solid var(--line);border-radius:8px;min-height:36px;padding:0 8px;width:100%}
+.cmd{display:flex;gap:8px}
+.hwnote{font-size:12px;line-height:16px;color:var(--mute);margin:8px 0 0}
+.err{background:var(--red);color:#fff;padding:8px 16px;font-size:14px;display:none}
+@media(max-width:900px){.hero,.ops,.grid2{grid-template-columns:minmax(0,1fr)}.btns{margin-left:0}}
+@media(max-width:1180px){.cores{display:none}}
+@media(max-width:480px){.brand span{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="err" id="err"></div>
+<header class="bar"><div class="wrap">
+  <div class="brand">STARFORGE<span id="brandSub">Gimbal SIL bench · rev B · simulated</span></div>
+  <div class="state STANDBY" id="stateBox" role="status"><i class="lamp"></i><span id="state">Standby</span></div>
+  <div class="clock num">T+ <span id="clock">00:00.0</span></div>
+  <div class="cores" id="coresBox"><span>Core 1 · 500 Hz · <b id="ticks" class="num">0</b> ticks · <b id="exec" class="num">0</b> µs/tick</span><span>Core 0 · render · <b id="fps" class="num">0</b> fps</span></div>
+  <div class="btns">
+    <div class="seg" role="group" aria-label="Data source"><button id="srcSim" aria-pressed="true">Simulation</button><button id="srcHw" aria-pressed="false">Live hardware</button></div>
+    <span class="linkst" id="linkSt"><i class="lamp"></i><span id="linkTxt">Gimbal not connected</span></span>
+    <button id="pause">Pause</button>
+    <button id="kick" class="primary">Step impulse</button>
+    <button id="reset">Reset</button>
+    <button id="csv">Export CSV</button>
+  </div>
+</div></header>
+<nav class="tabs"><div class="wrap" role="tablist">
+  <button role="tab" data-tab="flight" aria-selected="true">Stabilization and tuning</button>
+  <button role="tab" data-tab="sensors" aria-selected="false">Sensors and faults</button>
+  <button role="tab" data-tab="tests" aria-selected="false">Verification tests</button>
+</div></nav>
+
+<main class="wrap">
+<section id="tab-flight" class="tab">
+  <div class="hero">
+    <figure class="view"><canvas id="gimbal" aria-label="3D view of the rev B parts: stand, base plate, outer roll frame and inner pitch yoke, posed by the simulation"></canvas>
+      <div class="labels" id="labels"></div><p class="nogl" id="noGl" hidden>The 3D view needs the three.js library from cdnjs.cloudflare.com, which did not load (no connection?). Everything else works.</p>
+      <figcaption id="cap3d">Your rev B parts from D:\NoGyro_CAD, posed by the simulation. Drag to orbit, scroll to zoom, double-click to reset. Green arrow: payload +X nose. Blue arrow: +Z optical axis (laser). Dashed ring: level reference at the pivot.</figcaption></figure>
+    <div class="kpis" id="kpis"></div>
+  </div>
+  <div class="ops">
+    <div>
+      <div class="scope"><div class="scope-h"><h3>Pitch stabilization</h3><span class="key"><span><i class="d" style="color:var(--soft)"></i>target</span><span><i style="color:var(--grey)"></i><span class="lgBase">base</span></span><span><i style="color:var(--blue)"></i><span class="lgPay">payload (true)</span></span><span class="lgEst"><i style="color:var(--teal)"></i>payload (fused estimate)</span></span></div><canvas id="scP"></canvas></div>
+      <div class="scope"><div class="scope-h"><h3>Roll stabilization</h3><span class="key"><span><i class="d" style="color:var(--soft)"></i>target</span><span><i style="color:var(--grey)"></i><span class="lgBase">base</span></span><span><i style="color:var(--blue)"></i><span class="lgPay">payload (true)</span></span><span class="lgEst"><i style="color:var(--teal)"></i>payload (fused estimate)</span></span></div><canvas id="scR"></canvas></div>
+      <div class="scope"><div class="scope-h"><h3 id="scAh">SG90 command and shaft</h3><span class="key"><span><i class="d" style="color:var(--blue)"></i>pitch command</span><span><i style="color:var(--blue)"></i><span class="lgShaft">pitch shaft</span></span><span><i class="d" style="color:var(--teal)"></i>roll command</span><span><i style="color:var(--teal)"></i><span class="lgShaftR">roll shaft</span></span></span></div><canvas id="scA"></canvas></div>
+      <p class="foot" id="scFoot">Last 10 s. Shaded bands: amber is Degraded, red is Safe lock. Shaft angles are simulation truth; a real SG90 reports no position.</p>
+    </div>
+    <aside class="controls" id="controls">
+      <h3>Modes</h3>
+      <label class="sw" for="stab">Stabilization<input type="checkbox" id="stab"></label>
+      <label class="sw" for="ff">Feed-forward from base IMU<input type="checkbox" id="ff"></label>
+      <div id="slTarget"></div>
+      <h3>Feed-forward</h3><div id="slFF"></div>
+      <h3>Disturbance</h3>
+      <select id="dmode" aria-label="Disturbance mode">
+        <option value="sine">Continuous sinusoidal</option><option value="none">None</option>
+        <option value="pitchStep">Sudden pitch step</option><option value="rollStep">Sudden roll step</option>
+        <option value="turbulence">Random turbulence (Ornstein-Uhlenbeck)</option><option value="combined">Combined pitch + roll</option>
+      </select>
+      <div id="slDist"></div>
+      <h3>PID gains</h3>
+      <label class="sw" for="link">Same gains on both axes<input type="checkbox" id="link"></label>
+      <div class="pidgrid"><div><b style="font-size:14px">Pitch</b><div id="slPidP"></div></div><div><b style="font-size:14px">Roll</b><div id="slPidR"></div></div></div>
+      <h3>Plant estimates, to measure on the real gimbal</h3><div id="slPlant"></div>
+      <label class="sw" for="lcomp">Lever-arm compensation (ball 101 mm below pivot)<input type="checkbox" id="lcomp"></label>
+      <h3>Simulation</h3><div id="slSim"></div>
+      <button id="defaults" style="margin-top:16px;width:100%">Restore defaults</button>
+    </aside>
+    <aside class="controls" id="hwControls" hidden>
+      <h3>Connection</h3>
+      <button id="connect" class="primary" style="width:100%">Connect gimbal (USB)</button>
+      <p class="hwnote" id="connInfo">Chrome or Edge. Close the Arduino Serial Monitor and the live monitor window first: only one program can use the port.</p>
+      <h3>Setup</h3>
+      <div class="hwbtns">
+        <button data-cmd="arm">Arm</button><button data-cmd="disarm">Disarm (limp)</button>
+        <button data-cmd="sweep">Servo sweep</button><button data-cmd="test">Direction test</button>
+        <button data-cmd="zero">Zero here (level)</button><button data-cmd="teach">Teach (limp)</button>
+        <button data-cmd="save">Save position as target</button><button data-cmd="level">Target = level</button>
+      </div>
+      <h3>Jog, armed and not running</h3>
+      <div class="jog">
+        <label for="jogStep">Step</label><select id="jogStep" style="grid-column:span 2"><option value="0.5">0.5°</option><option value="2" selected>2°</option><option value="5">5°</option></select>
+        <span>Roll</span><button data-jog="r-1">Roll −</button><button data-jog="r1">Roll +</button>
+        <span>Pitch</span><button data-jog="p-1">Pitch −</button><button data-jog="p1">Pitch +</button>
+      </div>
+      <h3>Feedback</h3>
+      <div class="hwbtns"><button data-cmd="run" class="primary">Run, maintain target</button><button data-cmd="stop">Stop, hold centre</button></div>
+      <h3>Gains, saved on the board</h3>
+      <div class="gains"><label>K<sub>p</sub><input type="number" id="gkp" step="0.05" min="0"></label><label>K<sub>i</sub><input type="number" id="gki" step="0.5" min="0"></label><label>K<sub>d</sub><input type="number" id="gkd" step="0.005" min="0"></label></div>
+      <button id="sendGains" style="width:100%;margin-top:8px">Send gains</button>
+      <h3>Console</h3>
+      <form class="cmd" id="cmdForm"><input id="cmdIn" placeholder="any command, e.g. config" aria-label="Command to the gimbal" autocomplete="off"><button>Send</button></form>
+      <p class="hwnote">Every number in this mode comes from the gimbal. Joint angles are the commanded servo positions, because an MG90S reports no position. The base attitude is inferred from the payload IMU and those commands.</p>
+    </aside>
+  </div>
+</section>
+
+<section id="tab-sensors" class="tab" hidden>
+  <div class="grid2" id="imuCards"></div>
+  <div class="grid2" id="servoCards"></div>
+  <div class="grid2">
+    <div class="card"><h2>Fault injection</h2>
+      <p class="sub">Faults take effect on the next Core 1 tick. The controller only sees what the IMUs report; servo faults are found by comparing each command with the joint angle the two IMUs imply.</p>
+      <button id="clearFaults">Clear all faults</button></div>
+    <div class="card"><h2>Event log</h2><ul class="log" id="log"></ul></div>
+  </div>
+</section>
+
+<section id="tab-tests" class="tab" hidden>
+  <div class="suitebar">
+    <h2 id="suiteTitle">Ten verification tests, not run yet</h2>
+    <div class="prog" aria-hidden="true"><div id="prog"></div></div>
+    <button class="primary" id="runAll">Run all tests</button>
+  </div>
+  <p class="intro">Each test builds a fresh, seeded simulation with the default gains and runs headless, so the same code gives the same result every time. The live simulation keeps running.</p>
+  <div class="tests" id="testList"></div>
+</section>
+
+<section class="notes">
+  <div><h2>Taken from your rev B CAD</h2><ul>
+    <li>All 16 parts as assembled on the stand, drawn from gimbal.py and stand.py.</li>
+    <li>Joint order: outer roll frame about X, inner pitch yoke about Y, both through the pivot at 72 mm; base on the ball at (0, 10, −29) mm with its 31° stop; ±40° joint limits.</li>
+    <li>Moving bodies from the solids: pitch 22.1 g, 7.6 × 10⁻⁶ kg·m²; roll 61.5 g, 6.9 × 10⁻⁵ kg·m² (PLA at 0.91 g/cm³ effective for 40 % infill).</li>
+    <li>Payload IMU 20.5 mm toward +X of the pivot; gravity loads 6.3 N·mm on roll and 0.5 N·mm on pitch when level.</li>
+  </ul></div>
+  <div><h2>Estimated, not measured</h2><ul>
+    <li>SG90 speed, stall torque and internal loop; linkage stiffness and damping (sliders); 50 Hz latch and 18 ms delay as specified.</li>
+    <li>Bought-part masses (SG90 9 g from its datasheet; horns, laser and IMU board guessed) and the base IMU position.</li>
+    <li>Sensor noise is datasheet-order; the on-chip 41 Hz low-pass filter matches the firmware setting.</li>
+  </ul></div>
+  <div><h2>What the simulation found</h2><ul>
+    <li>The ball is 101 mm below the pivot, so rocking the base throws the payload sideways. Removing that motion, from the base gyro and the CAD lever arm, cut the estimate error from 1.63° to 0.66° RMS.</li>
+    <li>Feed-forward works best with a rate gain near 0.06 s, about the servo's total lag.</li>
+    <li>Peak roll servo load was 66 N·mm, about 45 % of SG90 stall; pitch stays near 6 N·mm.</li>
+    <li>Two results of the first, simplified model did not hold up here: ±500 °/s no longer clips, and Kd no longer makes the loop hunt.</li>
+  </ul></div>
+</section>
+</main>
+
+<dialog id="dlg">
+  <h2>Flight data export</h2>
+  <p id="dlgInfo" class="intro" style="margin-bottom:8px"></p>
+  <textarea id="csvText" readonly aria-label="CSV flight data"></textarea>
+  <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
+    <button class="primary" id="copyCsv">Copy CSV</button>
+    <button id="dlCsv">Download .csv</button>
+    <button id="closeDlg">Close</button>
+  </div>
+  <p id="copyMsg" class="foot" style="margin-top:8px">Download works when this file is opened from disk; inside a sandboxed viewer, use Copy.</p>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>/*@@MESHES@@*/</script>
+<script>/*@@ENGINE@@*/</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const showErr = m => { const e = $('err'); e.style.display = 'block'; e.textContent = 'Script error: ' + m; };
+window.addEventListener('error', ev => showErr(ev.message));
+
+const sim = new SF.Sim({ seed: 1 });
+const results = [];                              // verification results, declared before any tab can draw them
+const ui = { speed: 1, link: true, paused: false, tab: 'flight' };
+const KEY = 'starforge-sil-v1';
+try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.params) { Object.assign(ui, s.ui || {}); deepMerge(sim.params, s.params); for (const [k, v] of s.plant || []) { const ks = k.split('.'); if (SF.CFG[ks[0]] && ks[1] in SF.CFG[ks[0]]) SF.CFG[ks[0]][ks[1]] = v; } sim.reset(); } } catch (e) {}
+function deepMerge(a, b) { for (const k in b) { if (b[k] && typeof b[k] === 'object') { a[k] = a[k] || {}; deepMerge(a[k], b[k]); } else a[k] = b[k]; } }
+const CFG0 = JSON.stringify(SF.CFG);             // the engine's defaults: the verification suite always runs on these
+const PLANT = ['link.k', 'link.zeta', 'servo.kpos', 'servo.stallNm', 'fusion.leverComp'];
+function restoreCfg() { const d = JSON.parse(CFG0); for (const k in d) SF.CFG[k] = d[k]; }
+function save() { try { localStorage.setItem(KEY, JSON.stringify({ params: sim.params, ui: { speed: ui.speed, link: ui.link }, plant: PLANT.map(k => [k, k.split('.').reduce((a, x) => a[x], SF.CFG)]) })); } catch (e) {} }
+
+/* ---------- colours resolved from CSS for canvas ---------- */
+const probe = document.createElement('span'); probe.style.display = 'none'; document.body.appendChild(probe);
+const C = {};
+function colours() { for (const k of ['ink', 'soft', 'mute', 'line', 'red', 'blue', 'teal', 'amber', 'grey', 'panel', 'deep', 'bg']) { probe.style.color = 'var(--' + k + ')'; C[k] = getComputedStyle(probe).color; } }
+colours();
+
+/* ---------- controls ---------- */
+const P = sim.params;
+const path = (o, p) => p.split('.').reduce((a, k) => a[k], o);
+function setPath(o, p, v) { const ks = p.split('.'), last = ks.pop(); ks.reduce((a, k) => a[k], o)[last] = v; }
+const sliders = [];
+function slider(box, id, label, unit, min, max, step, get, set, fmt) {
+  const d = document.createElement('div'); d.className = 'row';
+  d.innerHTML = `<label for="${id}">${label}</label><output id="${id}o"></output><input type="range" id="${id}" min="${min}" max="${max}" step="${step}">`;
+  $(box).appendChild(d);
+  const inp = d.querySelector('input'), out = d.querySelector('output');
+  const show = () => { inp.value = get(); out.textContent = fmt(+get()) + unit; };
+  inp.addEventListener('input', () => { set(+inp.value); show(); save(); });
+  sliders.push(show); show();
+}
+const f1 = v => v.toFixed(1), f2 = v => v.toFixed(2), f3 = v => v.toFixed(3), f0 = v => v.toFixed(0);
+const pp = k => [() => path(P, k), v => setPath(P, k, v)];
+slider('slTarget', 'tgtP', 'Target pitch', '°', -30, 30, 0.5, ...pp('tgtP'), f1);
+slider('slTarget', 'tgtR', 'Target roll', '°', -30, 30, 0.5, ...pp('tgtR'), f1);
+slider('slFF', 'kff', 'Feed-forward gain K<sub>ff</sub>', '', 0, 1.5, 0.01, ...pp('kff'), f2);
+slider('slFF', 'krate', 'Rate gain K<sub>rate</sub> (about the servo lag)', ' s', 0, 0.12, 0.002, ...pp('krate'), f3);
+slider('slDist', 'dmag', 'Magnitude', '°', 0, 30, 0.5, () => P.dist.mag, v => sim.setDist(null, v, null), f1);
+slider('slDist', 'dfreq', 'Frequency', ' Hz', 0.1, 3, 0.05, () => P.dist.freq, v => sim.setDist(null, null, v), f2);
+for (const ax of ['pitch', 'roll']) {
+  const box = ax === 'pitch' ? 'slPidP' : 'slPidR';
+  for (const [k, lab, max, st, fm] of [['kp', 'K<sub>p</sub>', 1.5, 0.01, f2], ['ki', 'K<sub>i</sub>', 40, 0.5, f1], ['kd', 'K<sub>d</sub>', 0.02, 0.0005, v => v.toFixed(4)]])
+    slider(box, ax + k, lab, '', 0, max, st, () => P.gains[ax][k], v => { P.gains[ax][k] = v; if (ui.link) P.gains[ax === 'pitch' ? 'roll' : 'pitch'][k] = v; refresh(); }, fm);
+}
+slider('slSim', 'speed', 'Simulation speed', '×', 0.25, 2, 0.25, () => ui.speed, v => { ui.speed = v; }, f2);
+const CF = SF.CFG, cfgGet = k => path(CF, k), cfgSet = k => v => { setPath(CF, k, v); save(); };
+slider('slPlant', 'lk', 'Linkage stiffness k', ' N·m/rad', 0.5, 8, 0.1, () => cfgGet('link.k'), cfgSet('link.k'), f1);
+slider('slPlant', 'lz', 'Linkage damping ratio ζ', '', 0.1, 1, 0.05, () => cfgGet('link.zeta'), cfgSet('link.zeta'), f2);
+slider('slPlant', 'skp', 'SG90 internal loop gain', ' /s', 10, 80, 1, () => cfgGet('servo.kpos'), cfgSet('servo.kpos'), f0);
+slider('slPlant', 'stq', 'SG90 stall torque', ' N·mm', 80, 200, 1, () => cfgGet('servo.stallNm') * 1000, v => cfgSet('servo.stallNm')(v / 1000), f0);
+$('lcomp').addEventListener('change', e => { CF.fusion.leverComp = e.target.checked; save(); });
+function refresh() { sliders.forEach(s => s()); $('lcomp').checked = SF.CFG.fusion.leverComp; $('stab').checked = P.stab; $('ff').checked = P.ff; $('link').checked = ui.link; $('dmode').value = P.dist.mode; }
+$('stab').addEventListener('change', e => { P.stab = e.target.checked; save(); });
+$('ff').addEventListener('change', e => { P.ff = e.target.checked; save(); });
+$('link').addEventListener('change', e => { ui.link = e.target.checked; if (ui.link) P.gains.roll = Object.assign({}, P.gains.pitch); refresh(); save(); });
+$('dmode').addEventListener('change', e => { sim.setDist(e.target.value, null, null); save(); });
+$('defaults').addEventListener('click', () => { restoreCfg(); const d = SF.copy(SF.DEFAULTS); for (const k in d) P[k] = d[k]; sim.setDist(P.dist.mode, P.dist.mag, P.dist.freq); ui.speed = 1; ui.link = true; refresh(); save(); });
+refresh();
+
+/* ---------- mission bar ---------- */
+$('pause').addEventListener('click', () => { ui.paused = !ui.paused; $('pause').textContent = ui.paused ? 'Resume' : 'Pause'; });
+$('kick').addEventListener('click', () => sim.impulse());
+$('reset').addEventListener('click', () => { if (live.on) { live.ring.clear(); live.t0 = null; return; } sim.reset(); acc = 0; });
+
+/* ---------- tabs (hash routed) ---------- */
+function showTab(t) {
+  if (!['flight', 'sensors', 'tests'].includes(t)) t = 'flight';
+  ui.tab = t;
+  for (const s of document.querySelectorAll('.tab')) s.hidden = s.id !== 'tab-' + t;
+  for (const b of document.querySelectorAll('nav.tabs button')) b.setAttribute('aria-selected', b.dataset.tab === t);
+  if (t === 'tests') drawTests();
+}
+for (const b of document.querySelectorAll('nav.tabs button')) b.addEventListener('click', () => { history.replaceState(null, '', '#' + b.dataset.tab); showTab(b.dataset.tab); });
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+showTab(location.hash.slice(1));
+
+/* ---------- KPI cards ---------- */
+const KP = [['payP', 'Payload pitch (fused)'], ['payR', 'Payload roll (fused)'], ['baseP', 'Base pitch'], ['baseR', 'Base roll'],
+  ['srvP', 'Pitch SG90 command → shaft'], ['srvR', 'Roll SG90 command → shaft'], ['rms', 'RMS error, last 2 s'], ['rej', 'Disturbance rejection, last 4 s']];
+$('kpis').innerHTML = KP.map(([id, l], i) => `<div class="kpi${i === 6 ? ' lead' : ''}"><span>${l}</span><b id="k_${id}">–</b><i id="k_${id}s">&nbsp;</i></div>`).join('');
+const FI = Object.fromEntries(SF.FIELDS.map((f, i) => [f, i]));
+const ring = () => live.on ? live.ring : sim.ring, RATE = () => live.on ? 20 : 100;
+function windowStats(sec) {
+  const r = ring(), n = Math.min(r.n, sec * RATE()); if (n < 10) return null;
+  let e = 0, b = 0, bm = [0, 0];
+  for (let k = r.n - n; k < r.n; k++) { bm[0] += r.get(FI.baseP, k); bm[1] += r.get(FI.baseR, k); }
+  bm = bm.map(v => v / n);
+  for (let k = r.n - n; k < r.n; k++) {
+    const ep = r.get(FI.payP, k) - r.get(FI.tgtP, k), er = r.get(FI.payR, k) - r.get(FI.tgtR, k);
+    const dp = r.get(FI.baseP, k) - bm[0], dr = r.get(FI.baseR, k) - bm[1];
+    e += ep * ep + er * er; b += dp * dp + dr * dr;
+  }
+  return { e: Math.sqrt(e / (2 * n)), b: Math.sqrt(b / (2 * n)) };
+}
+const deg = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2) + '°';
+const STATE_NAME = { STANDBY: 'Standby', ACTIVE: 'Active', DEGRADED: 'Degraded (IMU)', SAFE_LOCK: 'Safe lock' };
+function kpis() {
+  if (live.on) { kpisLive(); return; }
+  if (!$('ticks')) $('coresBox').innerHTML = CORES0;
+  const s = sim, set = (id, v, sub) => { $('k_' + id).textContent = v; $('k_' + id + 's').textContent = sub || ' '; };
+  set('payP', deg(s.fusP.pitch), 'true ' + deg(s.pay.p) + ', target ' + deg(P.tgtP));
+  set('payR', deg(s.fusP.roll), 'true ' + deg(s.pay.r) + ', target ' + deg(P.tgtR));
+  set('baseP', deg(s.base.p), (s.ballStop ? 'at the 31° ball stop · ' : '') + 'base IMU estimate ' + deg(s.fusB.pitch));
+  set('baseR', deg(s.base.r), 'base IMU estimate ' + deg(s.fusB.roll));
+  set('srvP', s.servoP.cmd.toFixed(1) + '° → ' + s.servoP.actual.toFixed(1) + '°', 'fault: ' + s.servoP.fault + (s.follow.p.fault ? ', not following (inferred)' : ''));
+  set('srvR', s.servoR.cmd.toFixed(1) + '° → ' + s.servoR.actual.toFixed(1) + '°', 'fault: ' + s.servoR.fault + (s.follow.r.fault ? ', not following (inferred)' : ''));
+  const w2 = windowStats(2), w4 = windowStats(4);
+  set('rms', w2 ? w2.e.toFixed(2) + '°' : '–', 'payload truth minus target, both axes');
+  set('rej', w4 && w4.b > 0.3 ? Math.max(0, 100 * (1 - w4.e / w4.b)).toFixed(1) + ' %' : '–', w4 && w4.b > 0.3 ? 'base motion ' + w4.b.toFixed(2) + '° RMS reduced to ' + w4.e.toFixed(2) + '°' : 'no base motion to reject');
+  $('state').textContent = STATE_NAME[s.state] || s.state; $('stateBox').className = 'state ' + s.state;
+  const t = s.t, m = Math.floor(t / 60);
+  $('clock').textContent = String(m).padStart(2, '0') + ':' + (t - m * 60).toFixed(1).padStart(4, '0');
+  $('ticks').textContent = s.tick.toLocaleString('en');
+  $('exec').textContent = execUs.toFixed(1);
+  $('fps').textContent = fps.toFixed(0);
+}
+
+/* ---------- canvases ---------- */
+function fit(cv) {
+  const r = devicePixelRatio || 1, w = Math.round(cv.clientWidth * r), h = Math.round(cv.clientHeight * r);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const g = cv.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); return [g, cv.clientWidth, cv.clientHeight];
+}
+const niceR = m => [2, 5, 10, 15, 20, 30, 45, 60].find(v => v >= m) || 60;
+function plotFrame(g, W, H, R, x0, tFrom, tTo) {
+  g.font = '11px "IBM Plex Mono",ui-monospace,monospace'; g.fillStyle = C.mute; g.strokeStyle = C.line; g.lineWidth = 1;
+  for (const v of [R, R / 2, 0, -R / 2, -R]) {
+    const y = H / 2 - v / R * (H / 2 - 8);
+    g.globalAlpha = v === 0 ? 1 : 0.5; g.beginPath(); g.moveTo(x0, y); g.lineTo(W, y); g.stroke(); g.globalAlpha = 1;
+    if (v !== R / 2 && v !== -R / 2) g.fillText((v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + '°', 2, y + 4);
+  }
+  const step = (tTo - tFrom) > 6 ? 2 : 1;
+  for (let t = Math.ceil(tFrom / step) * step; t <= tTo; t += step) {
+    const x = x0 + (t - tFrom) / (tTo - tFrom) * (W - x0);
+    g.fillText(t.toFixed(0) + ' s', Math.min(x + 3, W - 28), H - 2);
+  }
+}
+const SCOPES = {
+  scP: [['tgtP', 'soft', 1], ['baseP', 'grey'], ['estP', 'teal'], ['payP', 'blue']],
+  scR: [['tgtR', 'soft', 1], ['baseR', 'grey'], ['estR', 'teal'], ['payR', 'blue']],
+  scA: [['cmdP', 'blue', 1], ['actP', 'blue'], ['cmdR', 'teal', 1], ['actR', 'teal']]
+};
+function scope(id) {
+  const [g, W, H] = fit($(id)), r = ring(), defs = SCOPES[id]; g.clearRect(0, 0, W, H);
+  const n = Math.min(r.n, 10 * RATE()); if (n < 2) return;
+  const tEnd = r.get(FI.t, r.n - 1), tFrom = Math.max(0, tEnd - 10), span = Math.max(tEnd - tFrom, 0.5), x0 = 34;
+  let m = 1; for (const d of defs) for (let k = r.n - n; k < r.n; k++) m = Math.max(m, Math.abs(r.get(FI[d[0]], k)));
+  const R = niceR(m * 1.1), X = t => x0 + (t - tFrom) / span * (W - x0), Y = v => H / 2 - v / R * (H / 2 - 8);
+  for (let k = r.n - n; k < r.n; k++) {            // state bands
+    const s = r.get(FI.state, k); if (s === 2 || s === 3) { g.fillStyle = s === 3 ? C.red : C.amber; g.globalAlpha = 0.12; g.fillRect(X(r.get(FI.t, k)) - 1, 0, (W - x0) / (span * RATE()) + 1.5, H); }
+  }
+  g.globalAlpha = 1; plotFrame(g, W, H, R, x0, tFrom, tFrom + span);
+  for (const [f, col, dash] of defs) {
+    if (live.on && (f === 'estP' || f === 'estR')) continue;
+    g.strokeStyle = C[col]; g.lineWidth = dash ? 1.25 : 1.75; g.setLineDash(dash ? [6, 4] : []); g.beginPath();
+    for (let k = r.n - n; k < r.n; k++) { const x = X(r.get(FI.t, k)), y = Y(r.get(FI[f], k)); k === r.n - n ? g.moveTo(x, y) : g.lineTo(x, y); }
+    g.stroke();
+  }
+  g.setLineDash([]);
+}
+
+/* ---------- 3D view: the rev B parts, posed by the simulation (three.js) ---------- */
+const D2R = Math.PI / 180;
+const cv3 = $('gimbal'), labBox = $('labels');
+const CAM0 = { yaw: 0.6, el: 0.42, dist: 560, t: [0, 10, -15] };
+const cam = SF.copy(CAM0);
+let drag = null;
+cv3.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY, cam.yaw, cam.el]; cv3.setPointerCapture(e.pointerId); });
+cv3.addEventListener('pointermove', e => { if (!drag) return; cam.yaw = drag[2] - (e.clientX - drag[0]) * 0.008; cam.el = Math.max(-0.2, Math.min(1.45, drag[3] + (e.clientY - drag[1]) * 0.008)); });
+cv3.addEventListener('pointerup', () => { drag = null; });
+cv3.addEventListener('dblclick', () => Object.assign(cam, SF.copy(CAM0)));
+cv3.addEventListener('wheel', e => { e.preventDefault(); cam.dist = Math.max(260, Math.min(1500, cam.dist * (1 + e.deltaY * 0.001))); }, { passive: false });
+const b64 = str => { const bin = atob(str), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; };
+const LABELS = [['fixed', [0, 10, -29], 'stand ball joint'], ['base', [88, 74, 0], 'base plate'], ['base', [75, -20, 66], 'roll SG90'],
+  ['roll', [47, 30, 34], 'outer roll frame (X)'], ['pitch', [-20, 27, 81], 'inner pitch yoke (Y)'], ['pitch', [20.5, 0, 68], 'payload IMU']];
+labBox.innerHTML = LABELS.map((l, i) => `<span class="lab" id="lab${i}">${l[2]}</span>`).join('');
+let G3 = null;
+function init3d() {
+  if (!window.THREE || !window.SF_MESH) { $('noGl').hidden = false; return; }
+  try {
+    const T = THREE, renderer = new T.WebGLRenderer({ canvas: cv3, antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    const scene = new T.Scene(), camera = new T.PerspectiveCamera(30, 1, 5, 8000); camera.up.set(0, 0, 1);
+    scene.add(new T.HemisphereLight(0xffffff, 0x303033, 0.9));
+    const sun = new T.DirectionalLight(0xffffff, 0.85); sun.position.set(300, -250, 600); scene.add(sun);
+    const grp = { fixed: new T.Group(), base: new T.Group(), roll: new T.Group(), pitch: new T.Group() };
+    for (const k of ['base', 'roll', 'pitch']) grp[k].matrixAutoUpdate = false;
+    scene.add(grp.fixed); scene.add(grp.base); grp.base.add(grp.roll); grp.roll.add(grp.pitch);
+    for (const name in SF_MESH) {
+      const m = SF_MESH[name], v = new Int16Array(b64(m.v)), pos = new Float32Array(v.length);
+      for (let i = 0; i < v.length; i++) pos[i] = v[i] / 10;
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setIndex(new T.BufferAttribute(new Uint16Array(b64(m.i)), 1));
+      grp[m.g].add(new T.Mesh(g, new T.MeshStandardMaterial({ color: m.c, roughness: 0.6, metalness: 0.05, flatShading: true })));
+    }
+    grp.pitch.add(new T.ArrowHelper(new T.Vector3(1, 0, 0), new T.Vector3(0, 0, 68), 75, 0x7fa891, 12, 7));
+    grp.pitch.add(new T.ArrowHelper(new T.Vector3(0, 0, 1), new T.Vector3(-17, 0, 88), 110, 0x5b93e6, 12, 7));
+    const ringPts = []; for (let i = 0; i <= 96; i++) { const a = i / 96 * Math.PI * 2; ringPts.push(new T.Vector3(88 * Math.cos(a), 88 * Math.sin(a), 72)); }
+    const ringMat = new T.LineDashedMaterial({ color: C.ink, dashSize: 6, gapSize: 5 });
+    const ring = new T.Line(new T.BufferGeometry().setFromPoints(ringPts), ringMat); ring.computeLineDistances(); scene.add(ring);
+    const grid = new T.GridHelper(420, 14, 0x6b6b70, 0x6b6b70); grid.rotation.x = Math.PI / 2; grid.position.z = -169.5;
+    grid.material.transparent = true; grid.material.opacity = 0.3; scene.add(grid);
+    G3 = { T, renderer, scene, camera, grp, ringMat, v: new T.Vector3() };
+  } catch (e) { $('noGl').hidden = false; $('noGl').textContent = 'The 3D view could not start: ' + e.message; G3 = null; }
+}
+function rotAbout(M, R, c) {                       // row-major 3x3 R about point c, into a THREE.Matrix4
+  const t = [0, 1, 2].map(i => c[i] - (R[3 * i] * c[0] + R[3 * i + 1] * c[1] + R[3 * i + 2] * c[2]));
+  M.set(R[0], R[1], R[2], t[0], R[3], R[4], R[5], t[1], R[6], R[7], R[8], t[2], 0, 0, 0, 1);
+}
+function draw3d() {
+  if (!G3) return;
+  const { renderer, scene, camera, grp, v } = G3, W = cv3.clientWidth, H = cv3.clientHeight, g = SF.CFG.geom;
+  const sz = renderer.getSize(new G3.T.Vector2());
+  if (sz.x !== W || sz.y !== H) { renderer.setSize(W, H, false); camera.aspect = W / Math.max(H, 1); camera.updateProjectionMatrix(); }
+  const Rb = live.on ? live.pose.Rb : sim.Rb, qr = live.on ? live.pose.qr : sim.q.r, qp = live.on ? live.pose.qp : sim.q.p;
+  rotAbout(grp.base.matrix, Rb, g.ball); rotAbout(grp.roll.matrix, SF.rx(qr * D2R), g.pivot); rotAbout(grp.pitch.matrix, SF.ry(qp * D2R), g.pivot);
+  for (const k of ['base', 'roll', 'pitch']) grp[k].matrixWorldNeedsUpdate = true;
+  const ce = Math.cos(cam.el);
+  camera.position.set(cam.t[0] + cam.dist * ce * Math.cos(cam.yaw), cam.t[1] + cam.dist * ce * Math.sin(cam.yaw), cam.t[2] + cam.dist * Math.sin(cam.el));
+  camera.lookAt(cam.t[0], cam.t[1], cam.t[2]);
+  renderer.render(scene, camera);
+  LABELS.forEach((l, i) => {
+    v.set(l[1][0], l[1][1], l[1][2]).applyMatrix4(grp[l[0]].matrixWorld).project(camera);
+    const el = $('lab' + i), vis = v.z < 1;
+    el.style.display = vis ? '' : 'none'; el.style.left = ((v.x + 1) / 2 * W) + 'px'; el.style.top = ((1 - v.y) / 2 * H) + 'px';
+    if (i === 0 && live.on) { el.textContent = 'stand ball joint'; el.classList.remove('hot'); }
+    else if (i === 0) { el.textContent = sim.ballStop ? 'stand ball joint: at the 31° stop' : 'stand ball joint'; el.classList.toggle('hot', sim.ballStop); }
+  });
+}
+init3d();
+
+/* ---------- sensors tab ---------- */
+const IMU_F = [['healthy', 'Healthy'], ['disconnected', 'Disconnected (I2C timeout)'], ['frozen', 'Frozen readings'], ['noise', 'Excessive noise (10×)'], ['drift', 'Severe gyro drift'], ['calOffset', 'Calibration offset error']];
+const SRV_F = [['healthy', 'Healthy'], ['stalled', 'Stalled'], ['hardPos', 'Hard-over +45°'], ['hardNeg', 'Hard-over −45°'], ['degraded', 'Degraded slew rate (25 %)']];
+const opts = L => L.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+$('imuCards').innerHTML = [['imuBase', 'Base IMU', 'MPU6500 on the base plate, address 0x68. Position assumed in the front electronics tray (40, 61) mm: it is not placed in the CAD.'], ['imuPayload', 'Payload IMU', 'MPU6500 on the pitch-yoke plate, address 0x69: 20.5 mm toward +X and 5.2 mm below the pivot (CAD imu_board).']].map(([id, t, d]) => `
+  <div class="card"><h2>${t}</h2><p class="sub">${d}</p>
+  <label for="${id}F">Injected fault</label><select id="${id}F" data-f="${id}">${opts(IMU_F)}</select>
+  <table style="margin-top:8px"><tbody id="${id}T"></tbody></table></div>`).join('');
+$('servoCards').innerHTML = [['servoPitch', 'Pitch SG90'], ['servoRoll', 'Roll SG90']].map(([id, t]) => `
+  <div class="card"><h2>${t}</h2><p class="sub">Shaft angle and load are simulation truth; a real SG90 reports neither.</p>
+  <label for="${id}F">Injected fault</label><select id="${id}F" data-f="${id}">${opts(SRV_F)}</select>
+  <table style="margin-top:8px"><tbody id="${id}T"></tbody></table></div>`).join('');
+for (const sel of document.querySelectorAll('select[data-f]')) sel.addEventListener('change', e => sim.setFault(e.target.dataset.f, e.target.value));
+$('clearFaults').addEventListener('click', () => { for (const sel of document.querySelectorAll('select[data-f]')) { sel.value = 'healthy'; sim.setFault(sel.dataset.f, 'healthy'); } });
+const rows = r => r.map(([a, b, cls]) => `<tr><td>${a}</td><td class="n${cls ? ' health ' + cls : ''}">${b}</td></tr>`).join('');
+function sensors() {
+  if (live.on) { sensorsLive(); return; }
+  for (const [id, imu, fu] of [['imuBase', sim.imuB, sim.fusB], ['imuPayload', sim.imuP, sim.fusP]]) {
+    const r = imu.raw, x = v => r ? v.toFixed(3) : '—', w = v => r ? v.toFixed(2) : '—';
+    $(id + 'F').value = imu.fault;
+    $(id + 'T').innerHTML = rows([
+      ['Accel x / y / z (g)', r ? `${x(r.ax)} / ${x(r.ay)} / ${x(r.az)}` : 'no data'],
+      ['Gyro x / y / z (°/s)', r ? `${w(r.gx)} / ${w(r.gy)} / ${w(r.gz)}` : 'no data'],
+      ['Fused pitch / roll', `${fu.pitch.toFixed(2)}° / ${fu.roll.toFixed(2)}°`],
+      ['Gyro bias removed at boot (°/s)', fu.bias.map(v => v.toFixed(2)).join(' / ')],
+      ['Health', (fu.valid ? 'valid' : 'invalid') + ' · ' + fu.flag, fu.valid ? (fu.trusted ? '' : 'warn') : 'bad'],
+      ['Missed reads', String(fu.errors)]]);
+  }
+  for (const [id, sv, fw, qj, tq] of [['servoPitch', sim.servoP, sim.follow.p, sim.q.p, sim.tau.p], ['servoRoll', sim.servoR, sim.follow.r, sim.q.r, sim.tau.r]]) {
+    $(id + 'F').value = sv.fault;
+    $(id + 'T').innerHTML = rows([
+      ['Controller command (500 Hz)', sv.cmd.toFixed(2) + '°'], ['Latched PWM frame (50 Hz)', sv.latched.toFixed(2) + '°'],
+      ['Shaft angle (simulation truth)', sv.actual.toFixed(2) + '°'], ['Frame joint angle (truth)', qj.toFixed(2) + '°'],
+      ['Load torque on the servo (truth)', (tq * 1000).toFixed(1) + ' N·mm of ' + (SF.CFG.servo.stallNm * 1000).toFixed(0) + ' stall', Math.abs(tq) > 0.8 * SF.CFG.servo.stallNm ? 'bad' : ''],
+      ['Command minus joint seen by IMUs', fw.res.toFixed(2) + '°'],
+      ['Status (inferred)', fw.fault ? 'not following' : 'following', fw.fault ? 'bad' : '']]);
+  }
+  $('log').innerHTML = sim.events.slice().reverse().map(e => `<li><b>T+${e.t.toFixed(3)} s</b>${e.msg.replace(/[&<>]/g, '')}</li>`).join('');
+}
+
+/* ---------- verification suite ---------- */
+$('testList').innerHTML = SF.TESTS.map((t, i) => `<article class="card test"><h3><span>${i + 1}. ${t.name}</span><span class="pill" id="pill${i}">Not run</span></h3>
+  <p>${t.desc}</p><p class="m" id="met${i}"></p><canvas id="tc${i}" aria-label="Response of test ${i + 1}"></canvas><p class="key" id="tk${i}"></p>
+  <button data-run="${i}">Run this test</button></article>`).join('');
+const TCOL = ['grey', 'blue', 'teal', 'soft'];
+function runOne(i) {
+  const a = performance.now(); let r;
+  const mine = JSON.stringify(SF.CFG); restoreCfg();                 // tests use the default plant, not the sliders
+  try { r = SF.TESTS[i].run(); } catch (e) { r = { pass: false, metrics: 'test crashed: ' + e.message, plot: null }; }
+  const m = JSON.parse(mine); for (const k in m) SF.CFG[k] = m[k];
+  r.ms = performance.now() - a; results[i] = r;
+  const p = $('pill' + i); p.textContent = r.pass ? 'Pass' : 'Fail'; p.className = 'pill ' + (r.pass ? 'pass' : 'fail');
+  $('met' + i).textContent = r.metrics + ' · ' + r.ms.toFixed(0) + ' ms';
+  $('tk' + i).innerHTML = r.plot ? r.plot.lines.map((l, j) => `<span><i style="color:var(--${TCOL[j % 4]})"></i>${l.name}</span>`).join('') : '';
+  drawTest(i);
+}
+function drawTest(i) {
+  const r = results[i], cv = $('tc' + i); if (!r || !r.plot || cv.clientWidth === 0) return;
+  const [g, W, H] = fit(cv), t = r.plot.t; g.clearRect(0, 0, W, H);
+  let m = 1; for (const l of r.plot.lines) for (const v of l.data) m = Math.max(m, Math.abs(v));
+  const R = niceR(m * 1.1), x0 = 34, X = k => x0 + (t[k] - t[0]) / (t[t.length - 1] - t[0]) * (W - x0), Y = v => H / 2 - v / R * (H / 2 - 8);
+  plotFrame(g, W, H, R, x0, t[0], t[t.length - 1]);
+  r.plot.lines.forEach((l, j) => { g.strokeStyle = C[TCOL[j % 4]]; g.lineWidth = 1.6; g.beginPath(); l.data.forEach((v, k) => k ? g.lineTo(X(k), Y(v)) : g.moveTo(X(k), Y(v))); g.stroke(); });
+}
+function drawTests() { results.forEach((r, i) => drawTest(i)); }
+function summary() {
+  const done = results.filter(Boolean), pass = done.filter(r => r.pass).length, ms = done.reduce((a, r) => a + r.ms, 0);
+  $('suiteTitle').textContent = done.length === SF.TESTS.length ? `${pass} of ${SF.TESTS.length} tests passed in ${ms.toFixed(0)} ms` : `${done.length} of ${SF.TESTS.length} tests run, ${pass} passed`;
+}
+$('testList').addEventListener('click', e => { const b = e.target.closest('[data-run]'); if (b) { runOne(+b.dataset.run); summary(); } });
+$('runAll').addEventListener('click', () => {
+  const btn = $('runAll'); btn.disabled = true; results.length = 0;
+  for (let i = 0; i < SF.TESTS.length; i++) { $('pill' + i).textContent = 'Queued'; $('pill' + i).className = 'pill'; }
+  let i = 0;
+  const next = () => {
+    if (i >= SF.TESTS.length) { btn.disabled = false; summary(); return; }
+    $('suiteTitle').textContent = `Running test ${i + 1} of ${SF.TESTS.length}`; $('pill' + i).textContent = 'Running';
+    setTimeout(() => { runOne(i); i++; $('prog').style.width = (100 * i / SF.TESTS.length) + '%'; next(); }, 30);
+  };
+  next();
+});
+
+/* ---------- CSV export ---------- */
+const UNITS = { t: 't_s', state: 'state', baseP: 'base_pitch_deg', baseR: 'base_roll_deg', payP: 'payload_pitch_true_deg', payR: 'payload_roll_true_deg', estP: 'payload_pitch_est_deg', estR: 'payload_roll_est_deg', tgtP: 'target_pitch_deg', tgtR: 'target_roll_deg', cmdP: 'pitch_cmd_deg', actP: 'pitch_shaft_deg', cmdR: 'roll_cmd_deg', actR: 'roll_shaft_deg', baseEstP: 'base_pitch_est_deg', baseEstR: 'base_roll_est_deg', jointP: 'pitch_joint_true_deg', jointR: 'roll_joint_true_deg' };
+const UNITS_HW = { baseP: 'base_pitch_inferred_deg', baseR: 'base_roll_inferred_deg', payP: 'payload_pitch_meas_deg', payR: 'payload_roll_meas_deg', estP: 'payload_pitch_meas_deg_dup', estR: 'payload_roll_meas_deg_dup', actP: 'pitch_output_deg', actR: 'roll_output_deg', baseEstP: 'base_pitch_inferred_deg_dup', baseEstR: 'base_roll_inferred_deg_dup', jointP: 'pitch_joint_cmd_deg', jointR: 'roll_joint_cmd_deg' };
+let csv = '';
+$('csv').addEventListener('click', () => {
+  const r = ring(), L = live.on ? ['# STARFORGE LIVE HARDWARE data, 20 Hz, ' + live.portName + '. payload = measured by the IMU; cmd/act = servo command and slew-limited output (joint frame); base/joint = inferred from those, not measured', SF.FIELDS.map(f => UNITS_HW[f] || UNITS[f]).join(',')] : ['# STARFORGE SIL flight data, SIMULATED, 100 Hz, seed ' + sim.seed, SF.FIELDS.map(f => UNITS[f]).join(',')];
+  for (let k = 0; k < r.n; k++) L.push(SF.FIELDS.map((f, j) => j === 1 ? (live.on ? ['STANDBY', 'FEEDBACK', '', 'IMU_FAIL'][r.get(j, k)] : SF.STATES[r.get(j, k)]) : r.get(j, k).toFixed(j === 0 ? 3 : 4)).join(','));
+  csv = L.join('\n');
+  $('csvText').value = csv; $('dlgInfo').textContent = `${r.n.toLocaleString('en')} rows (last ${(r.n / RATE()).toFixed(1)} s of up to 60 s), ${SF.FIELDS.length} columns${live.on ? ', real hardware' : ''}.`;
+  $('copyMsg').textContent = 'Download works when this file is opened from disk; inside a sandboxed viewer, use Copy.';
+  $('dlg').showModal();
+});
+$('copyCsv').addEventListener('click', () => { navigator.clipboard.writeText(csv).then(() => { $('copyMsg').textContent = 'Copied to the clipboard.'; }, () => { $('csvText').select(); $('copyMsg').textContent = 'Copy was refused here: the text is selected, press Ctrl+C.'; }); });
+$('dlCsv').addEventListener('click', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = live.on ? 'starforge_live_hardware.csv' : 'starforge_sil_flight.csv'; document.body.appendChild(a); a.click(); a.remove(); });
+$('closeDlg').addEventListener('click', () => $('dlg').close());
+
+/* ---------- LIVE HARDWARE: the real gimbal over Web Serial (firmware tools/feedback_only, "stream 1") ---------- */
+const CORES0 = $('coresBox').innerHTML;
+function LiveRing(cap) { this.cap = cap; this.n = 0; this.head = 0; this.cols = SF.FIELDS.map(() => new Float32Array(cap)); }
+LiveRing.prototype.push = function (row) { for (let i = 0; i < row.length; i++) this.cols[i][this.head] = row[i]; this.head = (this.head + 1) % this.cap; if (this.n < this.cap) this.n++; };
+LiveRing.prototype.get = function (f, k) { return this.cols[f][(this.head - this.n + k + this.cap) % this.cap]; };
+LiveRing.prototype.clear = function () { this.n = 0; this.head = 0; };
+const live = { on: false, port: null, reader: null, writer: null, ring: new LiveRing(1200), d: null, events: [], t0: null, tPrev: 0, wall0: performance.now(),
+  lines: 0, lastJson: 0, lastKeep: 0, sR: 0, sP: 1, pose: { Rb: SF.fromEuler(0, 0), qr: 0, qp: 0 }, base: { p: 0, r: 0 }, portName: '' };
+const enc = new TextEncoder();
+function logLive(msg) { live.events.push({ t: (performance.now() - live.wall0) / 1000, msg }); if (live.events.length > 300) live.events.shift(); }
+function setLink(on, txt) { $('linkSt').classList.toggle('on', on); $('linkTxt').textContent = txt; $('connect').textContent = on ? 'Disconnect' : 'Connect gimbal (USB)'; }
+let sendChain = Promise.resolve();
+function send(cmd) {
+  sendChain = sendChain.then(async () => {
+    if (!live.writer) { logLive('not connected: ' + cmd); return; }
+    try { await live.writer.write(enc.encode(cmd + '\n')); logLive('> ' + cmd); } catch (e) { logLive('send failed: ' + e.message); }
+  });
+  return sendChain;
+}
+function onJson(d) {
+  if (live.t0 === null || d.t < live.tPrev) { live.t0 = d.t; live.ring.clear(); }   // first packet, or the board restarted
+  live.tPrev = d.t;
+  const t = (d.t - live.t0) / 1000;
+  live.sR = d.axis[0] === 0 ? 0 : 1; live.sP = 1 - live.sR;                           // which servo drives which IMU axis
+  const qr = d.jo[live.sR] * d.sign[live.sR], qp = d.jo[live.sP] * d.sign[live.sP];   // joint frame, commanded output
+  const cr = d.jc[live.sR] * d.sign[live.sR], cp = d.jc[live.sP] * d.sign[live.sP];
+  const Rp = SF.fromEuler(d.p, d.r);                                                   // payload attitude, measured
+  const Rb = SF.mm(SF.mm(Rp, SF.ry(-qp * Math.PI / 180)), SF.rx(-qr * Math.PI / 180)); // base = payload * (Rx(qr) Ry(qp))^T
+  live.base = SF.eulerOf(Rb); live.pose = { Rb, qr, qp }; live.d = d;
+  const st = d.st === 'FEEDBACK' ? 1 : d.st === 'IMU FAIL' ? 3 : 0;
+  live.ring.push([t, st, live.base.p, live.base.r, d.p, d.r, d.p, d.r, d.tp, d.tr, cp, qp, cr, qr, live.base.p, live.base.r, qp, qr]);
+  for (const [id, v] of [['gkp', d.k[0]], ['gki', d.k[1]], ['gkd', d.k[2]]]) if (document.activeElement !== $(id)) $(id).value = v;
+}
+function onLine(line) {
+  live.lines++;
+  if (line[0] === '{') { try { onJson(JSON.parse(line)); live.lastJson = performance.now(); } catch (e) {} }
+  else if (line[0] === '#') logLive(line.slice(1).trim());
+}
+async function openPort(port) {
+  await port.open({ baudRate: 115200, bufferSize: 65536 });
+  try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) {}
+  const info = port.getInfo ? port.getInfo() : {};
+  live.portName = info.usbVendorId === 0x1a86 ? 'CH343 USB-serial' : info.usbVendorId === 0x303a ? 'ESP32-S3 native USB' : 'serial port';
+  live.port = port; live.writer = port.writable.getWriter(); live.t0 = null; live.d = null; live.lastJson = performance.now();
+  setLink(true, 'Connected · ' + live.portName); logLive('connected to the gimbal (' + live.portName + ')');
+  $('connInfo').textContent = 'Connected. If no data arrives within 3 s, the page asks the board again.';
+  readLoop(port);
+  await send('stream 1'); setTimeout(() => send('config'), 400);
+}
+async function connect() {
+  if (live.port) { await disconnect(); return; }
+  if (!('serial' in navigator)) { $('connInfo').textContent = 'This browser has no Web Serial. Open this file in Chrome or Edge.'; return; }
+  try { await openPort(await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x1a86 }, { usbVendorId: 0x303a }] })); }
+  catch (e) {
+    live.port = null; live.writer = null;
+    $('connInfo').textContent = e.name === 'NotFoundError' ? 'No port chosen.' : 'Could not open the port: ' + e.message + '. Close the Arduino Serial Monitor and the live monitor window, then try again.';
+  }
+}
+async function readLoop(port) {
+  const dec = new TextDecoder(); let buf = '';
+  while (port.readable && live.port === port) {
+    const reader = port.readable.getReader(); live.reader = reader;
+    try {
+      for (;;) {
+        const { value, done } = await reader.read(); if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i; while ((i = buf.indexOf('\n')) >= 0) { onLine(buf.slice(0, i).replace(/\r$/, '')); buf = buf.slice(i + 1); }
+        if (buf.length > 8192) buf = '';
+      }
+    } catch (e) { logLive('read error: ' + e.message); break; }
+    finally { try { reader.releaseLock(); } catch (e) {} }
+  }
+  if (live.port === port) lost('the USB link dropped');
+}
+function lost(why) {
+  const port = live.port;
+  logLive('disconnected: ' + why); live.port = null; live.writer = null; live.reader = null;
+  try { port && port.close(); } catch (e) {}
+  setLink(false, 'Gimbal disconnected'); $('connInfo').textContent = 'Disconnected (' + why + '). It reconnects by itself when the board comes back, or press Connect.';
+}
+async function disconnect() {
+  const port = live.port; if (!port) return;
+  await send('stream 0');
+  live.port = null;
+  try { await live.reader?.cancel(); } catch (e) {}
+  try { live.writer?.releaseLock(); } catch (e) {}
+  try { await port.close(); } catch (e) {}
+  live.writer = null; live.reader = null; setLink(false, 'Gimbal not connected'); logLive('disconnected by you');
+  $('connInfo').textContent = 'Disconnected. The port is free for the Arduino IDE.';
+}
+if ('serial' in navigator) {
+  navigator.serial.addEventListener('connect', e => { if (live.on && !live.port) openPort(e.target).catch(err => logLive('auto-reconnect failed: ' + err.message)); });
+  navigator.serial.addEventListener('disconnect', e => { if (e.target === live.port) lost('the USB cable or board disconnected'); });
+}
+const LEG = { sim: { base: 'base', pay: 'payload (true)', shaft: 'pitch shaft', shaftR: 'roll shaft', scA: 'SG90 command and shaft' },
+  hw: { base: 'base (inferred)', pay: 'payload (measured)', shaft: 'pitch output, slew-limited', shaftR: 'roll output, slew-limited', scA: 'MG90S command and output, joint frame' } };
+const CAP = { sim: $('cap3d').textContent, hw: 'LIVE: the twin is posed by the real gimbal. Payload attitude is measured by its IMU; joint angles are the commanded servo positions (an MG90S reports none); the base is inferred from both. Drag to orbit, scroll to zoom, double-click to reset.' };
+const KPL_HW = ['Payload pitch (measured)', 'Payload roll (measured)', 'Base pitch (inferred)', 'Base roll (inferred)', 'Pitch MG90S command → output', 'Roll MG90S command → output', 'RMS error, last 2 s', 'Disturbance rejection, last 4 s'];
+const SUBS = () => [...document.querySelectorAll('#imuCards .sub, #servoCards .sub')];
+const SUB0 = SUBS().map(e => e.textContent);
+const SUBHW = ['Not fitted. The feedback-only firmware stabilises with the payload IMU alone.',
+  'The real payload IMU (MPU6500, WHO_AM_I 0x70) on the platform: I2C SDA GPIO 6, SCL GPIO 7, address 0x68.',
+  'The real pitch MG90S. Command and slew-limited output are what the ESP32 sends; the servo reports no position.',
+  'The real roll MG90S. Command and slew-limited output are what the ESP32 sends; the servo reports no position.'];
+function setSource(hw) {
+  live.on = hw; ui.paused = false; $('pause').textContent = 'Pause';
+  $('srcSim').setAttribute('aria-pressed', String(!hw)); $('srcHw').setAttribute('aria-pressed', String(hw));
+  $('brandSub').textContent = hw ? 'Gimbal bench · rev B · LIVE hardware' : 'Gimbal SIL bench · rev B · simulated';
+  $('controls').hidden = hw; $('hwControls').hidden = !hw; $('kick').disabled = hw;
+  const L = hw ? LEG.hw : LEG.sim;
+  document.querySelectorAll('.lgBase').forEach(e => e.textContent = L.base); document.querySelectorAll('.lgPay').forEach(e => e.textContent = L.pay);
+  document.querySelectorAll('.lgEst').forEach(e => e.hidden = hw);
+  document.querySelectorAll('.lgShaft').forEach(e => e.textContent = L.shaft); document.querySelectorAll('.lgShaftR').forEach(e => e.textContent = L.shaftR);
+  $('scAh').textContent = L.scA; $('cap3d').textContent = hw ? CAP.hw : CAP.sim;
+  $('scFoot').textContent = hw ? 'Last 10 s of real data at 20 Hz. Red band: IMU failed. Servo traces are commands; a real MG90S reports no position.' : 'Last 10 s. Shaded bands: amber is Degraded, red is Safe lock. Shaft angles are simulation truth; a real SG90 reports no position.';
+  document.querySelectorAll('select[data-f]').forEach(s => s.disabled = hw); $('clearFaults').disabled = hw;
+  SUBS().forEach((e, i) => e.textContent = hw ? SUBHW[i] : SUB0[i]);
+  document.querySelectorAll('.kpi > span').forEach((e, i) => e.textContent = hw ? KPL_HW[i] : KP[i][1]);
+  $('lab2').textContent = hw ? 'roll MG90S' : 'roll SG90';
+  if (!hw) $('coresBox').innerHTML = CORES0;
+  if (hw && !live.port) connect();
+}
+$('srcSim').addEventListener('click', () => setSource(false));
+$('srcHw').addEventListener('click', () => setSource(true));
+$('connect').addEventListener('click', connect);
+$('hwControls').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.cmd) send(b.dataset.cmd);
+  if (b.dataset.jog) send('jog ' + b.dataset.jog[0] + ' ' + (+b.dataset.jog.slice(1) * +$('jogStep').value));
+});
+$('sendGains').addEventListener('click', () => { send('kp ' + (+$('gkp').value)); send('ki ' + (+$('gki').value)); send('kd ' + (+$('gkd').value)); });
+$('cmdForm').addEventListener('submit', e => { e.preventDefault(); const c = $('cmdIn').value.trim(); if (c) send(c); $('cmdIn').value = ''; });
+const LSTATE = { FEEDBACK: ['Feedback · holding target', 'ACTIVE'], ARMED: ['Armed · holding command', 'STANDBY'], DISARMED: ['Disarmed · servos limp', 'STANDBY'],
+  TEACH: ['Teach · move by hand', 'DEGRADED'], 'IMU FAIL': ['IMU failed', 'SAFE_LOCK'] };
+function kpisLive() {
+  const set = (id, v, sub) => { $('k_' + id).textContent = v; $('k_' + id + 's').textContent = sub || ' '; }, d = live.d;
+  if (!d) { for (const [id] of KP) set(id, '–', live.port ? 'waiting for data from the gimbal' : 'not connected'); }
+  else {
+    set('payP', deg(d.p), 'measured by the payload IMU · target ' + deg(d.tp));
+    set('payR', deg(d.r), 'measured by the payload IMU · target ' + deg(d.tr));
+    set('baseP', deg(live.base.p), 'inferred from the IMU and servo commands');
+    set('baseR', deg(live.base.r), 'inferred from the IMU and servo commands');
+    set('srvP', d.jc[live.sP].toFixed(1) + '° → ' + d.jo[live.sP].toFixed(1) + '°', 'GPIO ' + (live.sP ? 5 : 4) + ' · command → slew-limited output');
+    set('srvR', d.jc[live.sR].toFixed(1) + '° → ' + d.jo[live.sR].toFixed(1) + '°', 'GPIO ' + (live.sR ? 5 : 4) + ' · command → slew-limited output');
+    const w2 = windowStats(2), w4 = windowStats(4);
+    set('rms', w2 ? w2.e.toFixed(2) + '°' : '–', 'measured minus target, both axes');
+    set('rej', w4 && w4.b > 0.3 ? Math.max(0, 100 * (1 - w4.e / w4.b)).toFixed(1) + ' %' : '–',
+      w4 && w4.b > 0.3 ? 'inferred base motion ' + w4.b.toFixed(2) + '° RMS held to ' + w4.e.toFixed(2) + '°' : 'tilt the base to measure it');
+  }
+  const ls = d ? (LSTATE[d.st] || [d.st, 'STANDBY']) : [live.port ? 'Waiting for data' : 'Not connected', 'STANDBY'];
+  $('state').textContent = ls[0]; $('stateBox').className = 'state ' + ls[1];
+  const t = live.ring.n ? live.ring.get(FI.t, live.ring.n - 1) : 0, m = Math.floor(t / 60);
+  $('clock').textContent = String(m).padStart(2, '0') + ':' + (t - m * 60).toFixed(1).padStart(4, '0');
+  $('coresBox').innerHTML = `<span>Gimbal · ESP32-S3 · <b class="num">${live.lines.toLocaleString('en')}</b> lines received</span><span>Stream · 20 Hz · ${live.port ? 'connected' : 'offline'}</span>`;
+}
+function sensorsLive() {
+  const d = live.d;
+  $('imuBaseT').innerHTML = rows([['Status', 'not fitted'], ['Base attitude used by the twin', 'inferred ' + live.base.p.toFixed(2) + '° / ' + live.base.r.toFixed(2) + '°']]);
+  if (d) {
+    const chip = d.who === 0x70 ? 'MPU6500' : d.who === 0x68 ? 'MPU6050' : 'unknown';
+    $('imuPayloadT').innerHTML = rows([
+      ['Accel x / y / z (g)', d.a.map(v => v.toFixed(3)).join(' / ')],
+      ['Gyro x / y / z (°/s, bias removed)', d.g.map(v => v.toFixed(2)).join(' / ')],
+      ['Measured pitch / roll, from zero', d.p.toFixed(2) + '° / ' + d.r.toFixed(2) + '°'],
+      ['Zero offsets pitch / roll', d.z[1].toFixed(2) + '° / ' + d.z[0].toFixed(2) + '°' + (d.zs ? ', saved' : ', not saved')],
+      ['Chip', chip + ' · WHO_AM_I 0x' + d.who.toString(16)],
+      ['Health', d.imu ? 'answering' : 'not answering', d.imu ? '' : 'bad']]);
+    for (const [id, s] of [['servoPitch', live.sP], ['servoRoll', live.sR]]) {
+      $(id + 'T').innerHTML = rows([
+        ['Signal pin', 'GPIO ' + (s ? 5 : 4)],
+        ['Controller command', d.jc[s].toFixed(2) + '°'], ['Sent after the ' + d.slew + '°/s slew limit', d.jo[s].toFixed(2) + '°'],
+        ['Direction found by the test', d.test ? (d.axis[s] ? 'pitch' : 'roll') + ' axis, sign ' + (d.sign[s] > 0 ? '+1' : '−1') : 'not tested yet', d.test ? '' : 'warn'],
+        ['Travel limit', '±' + d.lim + '° from servo centre', Math.abs(d.jo[s]) >= d.lim - 0.01 ? 'bad' : ''],
+        ['State', d.arm ? (d.run ? 'armed, feedback running' : 'armed') : 'limp, no pulses']]);
+    }
+  } else for (const id of ['imuPayloadT', 'servoPitchT', 'servoRollT']) $(id).innerHTML = rows([['Status', live.port ? 'waiting for data' : 'not connected']]);
+  $('log').innerHTML = live.events.slice().reverse().map(e => `<li><b>+${e.t.toFixed(1)} s</b>${e.msg.replace(/[&<>]/g, '')}</li>`).join('');
+}
+
+/* ---------- main loop: Core 1 ticks paced by wall time, Core 0 renders ---------- */
+let acc = 0, last = performance.now(), execUs = 0, fps = 0, frames = 0, fpsT = last, uiT = 0, colT = 0;
+function frame(now) {
+  const el = Math.min(now - last, 100); last = now;
+  if (live.on && live.port && now - live.lastJson > 3000 && now - live.lastKeep > 3000) { live.lastKeep = now; send('stream 1'); }
+  if (!ui.paused && !live.on) {
+    acc += el / 1000 * ui.speed; let n = 0; const a = performance.now();
+    while (acc >= SF.CFG.dt && n < 1500) { sim.stepOnce(); acc -= SF.CFG.dt; n++; }
+    if (n) execUs = (performance.now() - a) * 1000 / n;
+  }
+  frames++; if (now - fpsT > 1000) { fps = frames * 1000 / (now - fpsT); frames = 0; fpsT = now; }
+  if (now - colT > 1000) { colours(); if (G3) G3.ringMat.color.set(C.ink); colT = now; }
+  if (ui.tab === 'flight' && !(live.on && ui.paused)) { draw3d(); scope('scP'); scope('scR'); scope('scA'); }
+  if (now - uiT > 100 && !(live.on && ui.paused)) { kpis(); if (ui.tab === 'sensors') sensors(); uiT = now; }
+  requestAnimationFrame(frame);
+}
+const q = location.search;                       // local debugging only: ?warm=N pre-runs N seconds, ?autorun runs the suite
+if (/warm=(\d+)/.test(q)) sim.run(+RegExp.$1 * 500);
+if (q.includes('autorun')) { showTab('tests'); $('runAll').click(); }
+if (q.includes('live')) setSource(true);
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

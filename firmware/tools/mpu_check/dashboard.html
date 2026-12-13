@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>STARFORGE sensor check</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #151517; --panel: #1c1c1f; --deep: #111113; --raised: #242428;
+  --ink: #ececee; --soft: #a8a8b0; --mute: #74747c; --line: rgba(255,255,255,.08);
+  --blue: #5b93e6; --green: #6fbf8e; --amber: #d9a54a; --red: #e06c6c;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  --ease: cubic-bezier(.2,.7,.2,1);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 "IBM Plex Sans", system-ui, sans-serif; }
+.wrap { max-width: 1440px; margin: 0 auto; padding: 24px 32px 48px; }
+header { display: flex; align-items: center; gap: 16px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.brand { font-weight: 600; letter-spacing: .02em; }
+.sub { color: var(--mute); font-size: 13px; }
+.grow { flex: 1; }
+.src { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--soft); padding: 6px 12px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.lamp { width: 8px; height: 8px; border-radius: 50%; background: var(--mute); flex: none; }
+.lamp.live { background: var(--green); box-shadow: 0 0 0 3px rgba(111,191,142,.15); }
+.lamp.rec { background: var(--amber); }
+button { font: inherit; font-size: 13px; color: var(--ink); background: var(--raised); border: 1px solid var(--line);
+  border-radius: 8px; padding: 6px 14px; cursor: pointer; transition: background-color .15s var(--ease), border-color .15s var(--ease); }
+button:hover { background: #2c2c31; border-color: rgba(255,255,255,.14); }
+button:active { transform: scale(.98); }
+button.primary { background: var(--ink); color: #151517; border-color: var(--ink); font-weight: 500; }
+button.primary:hover { background: #fff; }
+button:disabled { opacity: .4; cursor: default; }
+button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+.summary { padding: 24px 0 20px; }
+.summary h1 { font-size: 22px; font-weight: 500; margin: 0 0 4px; }
+.summary p { margin: 0; color: var(--soft); max-width: 900px; }
+
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+@media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px 24px 24px; }
+.card-h { display: flex; align-items: flex-start; gap: 12px; }
+.card-h h2 { font-size: 17px; font-weight: 500; margin: 0; }
+.card-h .meta { color: var(--mute); font-size: 13px; font-family: var(--mono); }
+.verdict { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; padding: 4px 12px; border-radius: 8px;
+  background: var(--raised); border: 1px solid var(--line); white-space: nowrap; }
+.verdict.ok { color: var(--green); } .verdict.ok .lamp { background: var(--green); }
+.verdict.bad { color: var(--red); } .verdict.bad .lamp { background: var(--red); }
+.verdict.warn { color: var(--amber); } .verdict.warn .lamp { background: var(--amber); }
+
+.diag { margin: 16px 0 4px; padding: 14px 16px; border-radius: 12px; background: var(--deep); border: 1px solid var(--line); }
+.diag b { display: block; font-weight: 500; margin-bottom: 4px; }
+.diag span { color: var(--soft); }
+.diag.bad { border-left: 3px solid var(--red); } .diag.warn { border-left: 3px solid var(--amber); } .diag.ok { border-left: 3px solid var(--green); }
+
+.sec { margin-top: 20px; font-size: 13px; color: var(--mute); margin-bottom: 8px; }
+.checks { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.row { display: grid; grid-template-columns: 20px 1fr auto; gap: 10px; align-items: center; padding: 8px 14px; border-top: 1px solid var(--line); }
+.row:first-child { border-top: 0; }
+.row .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mute); justify-self: center; }
+.row.pass .dot { background: var(--green); } .row.fail .dot { background: var(--red); } .row.warn .dot { background: var(--amber); }
+.row .lbl { color: var(--ink); }
+.row .lbl small { display: block; color: var(--mute); font-size: 12px; }
+.row .val { font-family: var(--mono); font-size: 13px; color: var(--soft); text-align: right; font-variant-numeric: tabular-nums; }
+.row.skip .lbl, .row.skip .val { color: var(--mute); }
+
+.live { display: grid; grid-template-columns: 1fr 1fr 148px; gap: 16px; }
+.axis { display: grid; grid-template-columns: 16px 1fr 64px; gap: 8px; align-items: center; font-family: var(--mono); font-size: 13px; height: 24px; }
+.axis .k { color: var(--mute); }
+.axis .v { text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+.bar { position: relative; height: 6px; background: var(--deep); border-radius: 3px; }
+.bar::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--line); }
+.bar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--blue); transition: left .2s var(--ease), width .2s var(--ease); }
+.foot { font-family: var(--mono); font-size: 12px; color: var(--mute); margin-top: 6px; }
+.level { width: 148px; height: 148px; border-radius: 50%; background: var(--deep); border: 1px solid var(--line); position: relative; }
+.level::before, .level::after { content: ""; position: absolute; background: var(--line); }
+.level::before { left: 50%; top: 8px; bottom: 8px; width: 1px; } .level::after { top: 50%; left: 8px; right: 8px; height: 1px; }
+.ring { position: absolute; inset: 44px; border-radius: 50%; border: 1px dashed rgba(255,255,255,.1); }
+.bubble { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; left: 50%; top: 50%; border-radius: 50%;
+  background: var(--blue); border: 2px solid #c9dbf7; transition: left .2s var(--ease), top .2s var(--ease), opacity .2s; }
+.level-cap { text-align: center; font-family: var(--mono); font-size: 12px; color: var(--soft); margin-top: 6px; }
+.nodata { color: var(--mute); font-size: 13px; padding: 12px 0; }
+
+.hist { display: flex; gap: 3px; flex-wrap: nowrap; height: 20px; align-items: stretch; }
+.hist i { flex: 0 0 10px; border-radius: 2px; background: var(--raised); }
+.hist i.ok { background: var(--green); } .hist i.part { background: var(--amber); } .hist i.no { background: var(--red); } .hist i.nf { background: #4a4a50; }
+
+.lower { display: grid; grid-template-columns: 1.1fr 1fr; gap: 20px; margin-top: 20px; }
+.lower > *, .grid > * { min-width: 0; }
+@media (max-width: 1100px) { .lower { grid-template-columns: 1fr; } }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-weight: 500; color: var(--mute); padding: 6px 10px; border-bottom: 1px solid var(--line); }
+td { padding: 7px 10px; border-bottom: 1px solid var(--line); }
+td.m { font-family: var(--mono); }
+tr:last-child td { border-bottom: 0; }
+.log { font-family: var(--mono); font-size: 12px; color: var(--soft); background: var(--deep); border: 1px solid var(--line); border-radius: 12px;
+  padding: 12px 14px; height: 300px; overflow: auto; white-space: pre; }
+.note { color: var(--mute); font-size: 12px; margin-top: 8px; }
+kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--raised); color: var(--soft); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="brand">STARFORGE</div>
+      <div class="sub">Sensor check · base and payload MPU · <span id="fw">mpu_check 2</span></div>
+    </div>
+    <div class="grow"></div>
+    <span class="src"><span class="lamp" id="srcLamp"></span><span id="srcText">Not connected</span></span>
+    <button id="btnReset" disabled>Reset board</button>
+    <button id="btnPause" disabled>Pause</button>
+    <button class="primary" id="btnConnect">Connect to board</button>
+  </header>
+
+  <section class="summary">
+    <h1 id="headline">Waiting for data</h1>
+    <p id="subline">Connect to the board to watch both sensors live.</p>
+  </section>
+
+  <div class="grid" id="cards"></div>
+
+  <div class="lower">
+    <div class="card">
+      <div class="card-h"><h2>Wiring this check expects</h2></div>
+      <div class="sec">Each sensor on its own I2C bus</div>
+      <table>
+        <thead><tr><th>Sensor pin</th><th>Base sensor</th><th>Payload sensor</th><th>Why</th></tr></thead>
+        <tbody>
+          <tr><td>VCC</td><td class="m">3V3</td><td class="m">3V3</td><td>Power, about 4 mA once awake</td></tr>
+          <tr><td>GND</td><td class="m">GND</td><td class="m">GND</td><td>Common ground</td></tr>
+          <tr><td>SDA</td><td class="m">GPIO 8</td><td class="m">GPIO 10</td><td>Data</td></tr>
+          <tr><td>SCL</td><td class="m">GPIO 18</td><td class="m">GPIO 11</td><td>Clock</td></tr>
+          <tr><td>AD0 / SDO</td><td class="m">GND</td><td class="m">GND</td><td>Fixes the address at 0x68</td></tr>
+          <tr><td>NCS (if the board has it)</td><td class="m">3V3</td><td class="m">3V3</td><td>Keeps an MPU6500 in I2C mode</td></tr>
+          <tr><td>INT, FSYNC, XDA, XCL</td><td class="m">–</td><td class="m">–</td><td>Not used</td></tr>
+        </tbody>
+      </table>
+      <p class="note">Check order on every cycle: pull-ups, address scan, chip ID, reads while asleep, wake-up, reads while awake, data plausibility. One cycle per sensor about every 1.3 s.</p>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>Raw output</h2><div class="grow"></div><button id="btnCopy">Copy log</button></div>
+      <div class="sec">Exactly what the board printed, newest last</div>
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+/*@@SNAPSHOT_START@@*/
+const SNAPSHOT = {"captured": "12 Dec 22:51", "lines": ["{\"t\":\"hello\",\"fw\":\"mpu_check 2\",\"hz\":100000,\"chip\":\"ESP32-S3\"}", "{\"t\":\"bus\",\"ms\":1079,\"bus\":0,\"name\":\"base\",\"sda\":8,\"scl\":18,\"begun\":1,\"puSda\":1,\"puScl\":1,\"devices\":[104],\"addr\":104,\"who\":104,\"whoRes\":1,\"chip\":\"MPU6050\",\"preWho\":5,\"preData\":5,\"whoAfter\":-1,\"wakeErr\":0,\"pwr\":-1,\"ok\":0,\"n\":10,\"lastErr\":0,\"cycle\":1,\"totOk\":0,\"tot\":10}", "{\"t\":\"bus\",\"ms\":1273,\"bus\":1,\"name\":\"payload\",\"sda\":10,\"scl\":11,\"begun\":1,\"puSda\":1,\"puScl\":1,\"devices\":[104],\"addr\":104,\"who\":112,\"whoRes\":1,\"chip\":\"MPU6500\",\"preWho\":5,\"preData\":5,\"whoAfter\":-1,\"wakeErr\":0,\"pwr\":-1,\"ok\":1,\"n\":10,\"lastErr\":0,\"cycle\":1,\"totOk\":1,\"tot\":10,\"ax\":0.000,\"ay\":0.000,\"az\":0.000,\"gx\":0.00,\"gy\":0.00,\"gz\":0.00,\"temp\":21.0}", "{\"t\":\"bus\",\"ms\":2465,\"bus\":0,\"name\":\"base\",\"sda\":8,\"scl\":18,\"begun\":1,\"puSda\":1,\"puScl\":1,\"devices\":[104],\"addr\":104,\"who\":104,\"whoRes\":1,\"chip\":\"MPU6050\",\"preWho\":5,\"preData\":5,\"whoAfter\":-1,\"wakeErr\":0,\"pwr\":-1,\"ok\":0,\"n\":10,\"lastErr\":0,\"cycle\":2,\"totOk\":0,\"tot\":20}", "{\"t\":\"bus\",\"ms\":2659,\"bus\":1,\"name\":\"payload\",\"sda\":10,\"scl\":11,\"begun\":1,\"puSda\":1,\"puScl\":1,\"devices\":[104],\"addr\":104,\"who\":112,\"whoRes\":1,\"chip\":\"MPU6500\",\"preWho\":5,\"preData\":5,\"whoAfter\":-1,\"wakeErr\":0,\"pwr\":-1,\"ok\":1,\"n\":10,\"lastErr\":0,\"cycle\":2,\"totOk\":2,\"tot\":20,\"ax\":0.000,\"ay\":0.000,\"az\":0.000,\"gx\":0.00,\"gy\":0.00,\"gz\":0.00,\"temp\":21.0}", "{\"t\":\"bus\",\"ms\":3851,\"bus\":0,\"name\":\"base\",\"sda\":8,\"scl\":18,\"begun\":1,\"puSda\":1,\"puScl\":1,\"devices\":[104],\"addr\":104,\"who\":104,\"whoRes\":1,\"chip\":\"MPU6050\",\"preWho\":5,\"preData\":5,\"whoAfter\":-1,\"wakeErr\":0,\"pwr\":-1,\"ok\":0,\"n\":10,\"lastErr\":0,\"cycle\":3,\"totOk\":0,\"tot\":30}", "{\"t\":\"bus\",\"ms\":4045,\"bus\":1,\"name\":\"payload\",\"sda\":10,\"scl\":11,\"begun\":1,\"puSda\":1,\"puScl\":1,\"devices\":[104],\"addr\":104,\"who\":112,\"whoRes\":1,\"chip\":\"MPU6500\",\"preWho\":5,\"preData\":5,\"whoAfter\":-1,\"wakeErr\":0,\"pwr\":-1,\"ok\":1,\"n\":10,\"lastErr\":0,\"cycle\":3,\"totOk\":3,\"tot\":30,\"ax\":0.000,\"ay\":0.000,\"az\":0.000,\"gx\":0.00,\"gy\":0.00,\"gz\":0.00,\"temp\":21.0}", "{\"t\":\"bus\",\"ms\":5237,\"bus\":0,\"name\":\"base\",\"sda\":8,\"scl\":18,\"begun\":1,\"puSda\":1,\"puScl\":1,\"devices\":[104],\"addr\":104,\"who\":104,\"whoRes\":1,\"chip\":\"MPU6050\",\"preWho\":5,\"preData\":5,\"whoAfter\":-1,\"wakeErr\":0,\"pwr\":-1,\"ok\":0,\"n\":10,\"lastErr\":0,\"cycle\":4,\"totOk\":0,\"tot\":40}", "{\"t\":\"bus\",\"ms\":5431,\"bus\":1,\"name\":\"payload\",\"sda\":10,\"scl\":11,\"begun\":1,\"puSda\":1,\"puScl\":1,\"devices\":[104],\"addr\":104,\"who\":112,\"whoRes\":1,\"chip\":\"MPU6500\",\"preWho\":5,\"preData\":5,\"whoAfter\":-1,\"wakeErr\":0,\"pwr\":-1,\"ok\":1,\"n\":10,\"lastErr\":0,\"cycle\":4,\"totOk\":4,\"tot\":40,\"ax\":0.000,\"ay\":0.000,\"az\":0.000,\"gx\":0.00,\"gy\":0.00,\"gz\":0.00,\"temp\":21.0}", "{\"t\":\"bus\",\"ms\":6623,\"bus\":0,\"name\":\"base\",\"sda\":8,\"scl\":18,\"begun\":1,\"puSda\":1,\"puScl\":1,\"devices\":[104],\"addr\":104,\"who\":104,\"whoRes\":1,\"chip\":\"MPU6050\",\"preWho\":5,\"preData\":5,\"whoAfter\":-1,\"wakeErr\":0,\"pwr\":-1,\"ok\":0,\"n\":10,\"lastErr\":0,\"cycle\":5,\"totOk\":0,\"tot\":50}", "{\"t\":\"bus\",\"ms\":6817,\"bus\":1,\"name\":\"payload\",\"sda\":10,\"scl\":11,\"begun\":1,\"puSda\":1,\"puScl\":1,\"devices\":[104],\"addr\":104,\"who\":112,\"whoRes\":1,\"chip\":\"MPU6500\",\"preWho\":5,\"preData\":5,\"whoAfter\":-1,\"wakeErr\":0,\"pwr\":-1,\"ok\":1,\"n\":10,\"lastErr\":0,\"cycle\":5,\"totOk\":5,\"tot\":50,\"ax\":0.000,\"ay\":0.000,\"az\":0.000,\"gx\":0.00,\"gy\":0.00,\"gz\":0.00,\"temp\":21.0}", "{\"t\":\"bus\",\"ms\":8009,\"bus\":0,\"name\":\"base\",\"sda\":8,\"scl\":18,\"begun\":1,\"puSda\":1,\"puScl\":1,\"devices\":[104],\"addr\":104,\"who\":104,\"whoRes\":1,\"chip\":\"MPU6050\",\"preWho\":5,\"preData\":5,\"whoAfter\":-1,\"wakeErr\":0,\"pwr\":-1,\"ok\":0,\"n\":10,\"lastErr\":0,\"cycle\":6,\"totOk\":0,\"tot\":60}", "{\"t\":\"bus\",\"ms\":8203,\"bus\":1,\"name\":\"payload\",\"sda\":10,\"scl\":11,\"begun\":1,\"puSda\":1,\"puScl\":1,\"devices\":[104],\"addr\":104,\"who\":112,\"whoRes\":1,\"chip\":\"MPU6500\",\"preWho\":5,\"preData\":5,\"whoAfter\":-1,\"wakeErr\":0,\"pwr\":-1,\"ok\":1,\"n\":10,\"lastErr\":0,\"cycle\":6,\"totOk\":6,\"tot\":60,\"ax\":0.000,\"ay\":0.000,\"az\":0.000,\"gx\":0.00,\"gy\":0.00,\"gz\":0.00,\"temp\":21.0}", "{\"t\":\"bus\",\"ms\":9395,\"bus\":0,\"name\":\"base\",\"sda\":8,\"scl\":18,\"begun\":1,\"puSda\":1,\"puScl\":1,\"devices\":[104],\"addr\":104,\"who\":104,\"whoRes\":1,\"chip\":\"MPU6050\",\"preWho\":5,\"preData\":5,\"whoAfter\":-1,\"wakeErr\":0,\"pwr\":-1,\"ok\":0,\"n\":10,\"lastErr\":0,\"cycle\":7,\"totOk\":0,\"tot\":70}", "{\"t\":\"bus\",\"ms\":9589,\"bus\":1,\"name\":\"payload\",\"sda\":10,\"scl\":11,\"begun\":1,\"puSda\":1,\"puScl\":1,\"devices\":[104],\"addr\":104,\"who\":112,\"whoRes\":1,\"chip\":\"MPU6500\",\"preWho\":5,\"preData\":5,\"whoAfter\":-1,\"wakeErr\":0,\"pwr\":-1,\"ok\":1,\"n\":10,\"lastErr\":0,\"cycle\":7,\"totOk\":7,\"tot\":70,\"ax\":0.000,\"ay\":0.000,\"az\":0.000,\"gx\":0.00,\"gy\":0.00,\"gz\":0.00,\"temp\":21.0}", "{\"t\":\"bus\",\"ms\":10781,\"bus\":0,\"name\":\"base\",\"sda\":8,\"scl\":18,\"begun\":1,\"puSda\":1,\"puScl\":1,\"devices\":[104],\"addr\":104,\"who\":104,\"whoRes\":1,\"chip\":\"MPU6050\",\"preWho\":5,\"preData\":5,\"whoAfter\":-1,\"wakeErr\":0,\"pwr\":-1,\"ok\":0,\"n\":10,\"lastErr\":0,\"cycle\":8,\"totOk\":0,\"tot\":80}", "{\"t\":\"bus\",\"ms\":10975,\"bus\":1,\"name\":\"payload\",\"sda\":10,\"scl\":11,\"begun\":1,\"puSda\":1,\"puScl\":1,\"devices\":[104],\"addr\":104,\"who\":112,\"whoRes\":1,\"chip\":\"MPU6500\",\"preWho\":5,\"preData\":5,\"whoAfter\":-1,\"wakeErr\":0,\"pwr\":-1,\"ok\":1,\"n\":10,\"lastErr\":0,\"cycle\":8,\"totOk\":8,\"tot\":80,\"ax\":0.000,\"ay\":0.000,\"az\":0.000,\"gx\":0.00,\"gy\":0.00,\"gz\":0.00,\"temp\":21.0}", "{\"t\":\"bus\",\"ms\":12167,\"bus\":0,\"name\":\"base\",\"sda\":8,\"scl\":18,\"begun\":1,\"puSda\":1,\"puScl\":1,\"devices\":[104],\"addr\":104,\"who\":104,\"whoRes\":1,\"chip\":\"MPU6050\",\"preWho\":5,\"preData\":5,\"whoAfter\":-1,\"wakeErr\":0,\"pwr\":-1,\"ok\":0,\"n\":10,\"lastErr\":0,\"cycle\":9,\"totOk\":0,\"tot\":90}", "{\"t\":\"bus\",\"ms\":12361,\"bus\":1,\"name\":\"payload\",\"sda\":10,\"scl\":11,\"begun\":1,\"puSda\":1,\"puScl\":1,\"devices\":[104],\"addr\":104,\"who\":112,\"whoRes\":1,\"chip\":\"MPU6500\",\"preWho\":5,\"preData\":5,\"whoAfter\":-1,\"wakeErr\":0,\"pwr\":-1,\"ok\":1,\"n\":10,\"lastErr\":0,\"cycle\":9,\"totOk\":9,\"tot\":90,\"ax\":0.000,\"ay\":0.000,\"az\":0.000,\"gx\":0.00,\"gy\":0.00,\"gz\":0.00,\"temp\":21.0}", "{\"t\":\"bus\",\"ms\":13553,\"bus\":0,\"name\":\"base\",\"sda\":8,\"scl\":18,\"begun\":1,\"puSda\":1,\"puScl\":1,\"devices\":[104],\"addr\":104,\"who\":104,\"whoRes\":1,\"chip\":\"MPU6050\",\"preWho\":5,\"preData\":5,\"whoAfter\":-1,\"wakeErr\":0,\"pwr\":-1,\"ok\":0,\"n\":10,\"lastErr\":0,\"cycle\":10,\"totOk\":0,\"tot\":100}", "{\"t\":\"bus\",\"ms\":13747,\"bus\":1,\"name\":\"payload\",\"sda\":10,\"scl\":11,\"begun\":1,\"puSda\":1,\"puScl\":1,\"devices\":[104],\"addr\":104,\"who\":112,\"whoRes\":1,\"chip\":\"MPU6500\",\"preWho\":5,\"preData\":5,\"whoAfter\":-1,\"wakeErr\":0,\"pwr\":-1,\"ok\":1,\"n\":10,\"lastErr\":0,\"cycle\":10,\"totOk\":10,\"tot\":100,\"ax\":0.000,\"ay\":0.000,\"az\":0.000,\"gx\":0.00,\"gy\":0.00,\"gz\":0.00,\"temp\":21.0}"]};
+/*@@SNAPSHOT_END@@*/
+
+const SENSORS = [
+  { bus: 0, title: "Base sensor", where: "on the base plate" },
+  { bus: 1, title: "Payload sensor", where: "on the platform" },
+];
+const state = { last: [null, null], hist: [[], []], log: [], paused: false, source: "none" };
+const hex = n => "0x" + n.toString(16).toUpperCase().padStart(2, "0");
+const $ = id => document.getElementById(id);
+
+function diagnose(m) {
+  if (!m) return { level: "warn", verdict: "No data", title: "No reading yet", text: "Waiting for the first cycle." };
+  const lines = [];
+  if (!m.puSda) lines.push("SDA (GPIO " + m.sda + ")");
+  if (!m.puScl) lines.push("SCL (GPIO " + m.scl + ")");
+  if (m.addr < 0) {
+    if (lines.length) return { level: "bad", verdict: "Not detected", title: "Not detected, and " + lines.join(" and ") + " has no pull-up",
+      text: "The sensor board isn't reaching this line. Check that VCC goes to 3V3 and GND to GND, and that SDA goes to GPIO " + m.sda + " and SCL to GPIO " + m.scl + "." };
+    if (m.devices.length) return { level: "bad", verdict: "Not detected", title: "Something answers at " + m.devices.map(hex).join(", ") + ", but not at 0x68 or 0x69",
+      text: "That isn't an MPU address. Check which board is wired to these pins." };
+    return { level: "bad", verdict: "Not detected", title: "Lines are pulled up, but nothing answers",
+      text: "The board is powered but doesn't respond. SDA and SCL may be swapped, or a wire sits on the wrong GPIO. Try swapping SDA and SCL at the sensor." };
+  }
+  if (m.whoRes !== 1) return { level: "bad", verdict: "No ID", title: "Answers its address, but won't return its chip ID",
+    text: "Usually a loose SDA wire, or a floating NCS pin on an MPU6500 board: tie NCS to 3V3." };
+  if (m.preWho < 5 || m.preData < 5) return { level: "bad", verdict: "Unreliable", title: "Reads fail even while the chip sleeps (" + m.preWho + "/5 ID, " + m.preData + "/5 data)",
+    text: "The I2C wires themselves are unreliable: push every jumper in firmly, keep the wires short, and on an MPU6500 board tie NCS to 3V3." };
+  if (m.whoAfter < 0 || m.ok === 0) return { level: "bad", verdict: "Fails when awake", title: "Talks while asleep, stops answering once awake",
+    text: "The chip resets itself the moment it wakes, which means it isn't getting real power. Asleep it needs only a few microamps, which can leak in through SDA and SCL; awake it needs 0.5 to 4 mA from VCC. Measure between the sensor's own VCC and GND pins: expect 3.2 to 3.3 V. If it is low or 0 V, fix the VCC or GND wire. Check that VCC goes to the pin labelled 3V3, not RST or EN, which sits right next to it." };
+  const n = Math.hypot(m.ax, m.ay, m.az);
+  if (m.ok < m.n) return { level: "warn", verdict: "Intermittent", title: "Some reads fail (" + m.ok + "/" + m.n + " this cycle)",
+    text: "Mostly working. Check for loose jumpers or a weak 3V3 connection." };
+  if (!(n > 0.8 && n < 1.2)) return { level: "warn", verdict: "Odd data", title: "Data arrives, but the total acceleration is " + n.toFixed(2) + " g",
+    text: "A still sensor should read about 1.00 g. Keep it still; if it stays off, the chip may be damaged." };
+  return { level: "ok", verdict: "Working", title: "Working: every read succeeded and it measures " + n.toFixed(2) + " g",
+    text: "Chip " + m.chip + " at " + hex(m.addr) + ". Tilt the gimbal and watch the level move." };
+}
+
+function checks(m) {
+  if (!m) return [];
+  const has = m.addr >= 0, n = m.ok ? Math.hypot(m.ax, m.ay, m.az) : 0;
+  const r = [];
+  r.push({ s: m.puSda && m.puScl ? "pass" : "fail", l: "Pull-ups on SDA and SCL", d: "Shows the sensor board is wired and powered", v: "SDA " + (m.puSda ? "high" : "LOW") + " · SCL " + (m.puScl ? "high" : "LOW") });
+  r.push({ s: has ? "pass" : "fail", l: "Found on the bus", d: "Address scan of 1–126", v: m.devices.length ? m.devices.map(hex).join(", ") : "nothing" });
+  r.push(!has ? skip("Chip ID") : { s: m.whoRes === 1 ? "pass" : "fail", l: "Chip ID (WHO_AM_I)", d: m.whoRes === 1 ? m.chip : "No reply", v: m.who >= 0 ? hex(m.who) : "–" });
+  r.push(!has ? skip("Reads while asleep") : { s: m.preWho === 5 && m.preData === 5 ? "pass" : "fail", l: "Reads while asleep", d: "Low current: works even on weak power", v: "ID " + m.preWho + "/5 · data " + m.preData + "/5" });
+  r.push(!has ? skip("Wake-up command") : { s: m.wakeErr === 0 ? "pass" : "fail", l: "Wake-up command", d: "Write PWR_MGMT_1 = 0", v: m.wakeErr === 0 ? "accepted" : "error " + m.wakeErr });
+  r.push(!has ? skip("Reads while awake") : { s: m.whoAfter >= 0 && m.ok === m.n ? "pass" : (m.ok > 0 && m.whoAfter >= 0 ? "warn" : "fail"), l: "Reads while awake", d: "Needs about 4 mA from VCC", v: "ID " + (m.whoAfter >= 0 ? "ok" : "no reply") + " · data " + m.ok + "/" + m.n });
+  r.push(!has || !m.ok ? skip("Motion data plausible") : { s: n > 0.8 && n < 1.2 ? "pass" : n < 0.05 ? "fail" : "warn", l: "Motion data plausible", d: "Still sensor reads about 1 g", v: n < 0.05 ? "all zeros" : "|a| " + n.toFixed(3) + " g" });
+  return r;
+}
+function skip(l) { return { s: "skip", l, d: "Skipped: an earlier check failed", v: "–" }; }
+
+function cardHTML(i) {
+  return `<div class="card" id="card${i}">
+    <div class="card-h"><div><h2>${SENSORS[i].title}</h2><div class="meta" id="meta${i}"></div></div><div class="grow"></div>
+      <span class="verdict" id="ver${i}"><span class="lamp"></span><span>No data</span></span></div>
+    <div class="diag" id="diag${i}"><b>No reading yet</b><span>Waiting for the first cycle.</span></div>
+    <div class="sec">Checks, in order</div><div class="checks" id="checks${i}"></div>
+    <div class="sec">Live readings</div><div id="live${i}"></div>
+    <div class="sec">Last 40 cycles · green working · amber partly · red failing · grey not found</div>
+    <div class="hist" id="hist${i}"></div>
+    <div class="foot" id="foot${i}"></div>
+  </div>`;
+}
+$("cards").innerHTML = cardHTML(0) + cardHTML(1);
+
+function axisRow(k, v, full, unit, dp) {
+  const f = Math.max(-1, Math.min(1, v / full)), left = f < 0 ? 50 + f * 50 : 50, w = Math.abs(f) * 50;
+  return `<div class="axis"><span class="k">${k}</span><span class="bar"><i style="left:${left}%;width:${w}%"></i></span><span class="v">${(v >= 0 ? "+" : "") + v.toFixed(dp)}</span></div>`;
+}
+
+function render(i) {
+  const m = state.last[i], d = diagnose(m);
+  if (m) $("meta" + i).textContent = `${SENSORS[i].where} · bus ${m.bus} · SDA GPIO ${m.sda} · SCL GPIO ${m.scl}`;
+  const ver = $("ver" + i); ver.className = "verdict " + d.level; ver.lastElementChild.textContent = d.verdict;
+  const dg = $("diag" + i); dg.className = "diag " + d.level; dg.innerHTML = `<b>${d.title}</b><span>${d.text}</span>`;
+  $("checks" + i).innerHTML = checks(m).map(c => `<div class="row ${c.s}"><span class="dot"></span><span class="lbl">${c.l}<small>${c.d}</small></span><span class="val">${c.v}</span></div>`).join("");
+  const live = $("live" + i);
+  if (m && m.ok && Math.hypot(m.ax, m.ay, m.az) > 0.05) {
+    const roll = Math.atan2(m.ay, m.az) * 57.2958, pitch = Math.atan2(-m.ax, Math.hypot(m.ay, m.az)) * 57.2958;
+    const cx = 50 + Math.max(-1, Math.min(1, roll / 45)) * 42, cy = 50 + Math.max(-1, Math.min(1, pitch / 45)) * 42;
+    live.innerHTML = `<div class="live">
+      <div>${axisRow("x", m.ax, 2, "g", 3)}${axisRow("y", m.ay, 2, "g", 3)}${axisRow("z", m.az, 2, "g", 3)}<div class="foot">accel, g · |a| ${Math.hypot(m.ax, m.ay, m.az).toFixed(3)}</div></div>
+      <div>${axisRow("x", m.gx, 250, "", 2)}${axisRow("y", m.gy, 250, "", 2)}${axisRow("z", m.gz, 250, "", 2)}<div class="foot">gyro, deg/s · temp ${m.temp.toFixed(1)} °C</div></div>
+      <div><div class="level"><div class="ring"></div><div class="bubble" style="left:${cx}%;top:${cy}%"></div></div>
+      <div class="level-cap">roll ${roll.toFixed(1)}°<br>pitch ${pitch.toFixed(1)}°</div></div></div>`;
+  } else {
+    live.innerHTML = `<div class="nodata">No valid motion data${m && m.ok ? " (the one read that arrived was all zeros)" : ""}. Readings appear here once the sensor delivers data.</div>`;
+  }
+  $("hist" + i).innerHTML = state.hist[i].slice(-40).map(h => `<i class="${h}"></i>`).join("");
+  if (m) $("foot" + i).textContent = `cycle ${m.cycle} · data reads ok ${m.totOk} of ${m.tot} since reset · board time ${(m.ms / 1000).toFixed(1)} s`;
+}
+
+function renderSummary() {
+  const d = state.last.map(diagnose), ok = d.filter(x => x.level === "ok").length;
+  let h, s;
+  if (!state.last[0] && !state.last[1]) { h = "Waiting for data"; s = "Connect to the board to watch both sensors live."; }
+  else if (ok === 2) { h = "Both sensors working"; s = "Every check passes on both buses. You can move on to the STARFORGE firmware."; }
+  else {
+    h = ok === 1 ? "One sensor working, one needs attention" : "Neither sensor is delivering data yet";
+    s = SENSORS.map((x, i) => x.title + ": " + d[i].verdict.toLowerCase()).join(" · ") + ". Details and the fix are in each card below.";
+  }
+  $("headline").textContent = h; $("subline").textContent = s;
+}
+
+function ingest(line, quiet) {
+  state.log.push(line); if (state.log.length > 400) state.log.shift();
+  let m; try { m = JSON.parse(line); } catch { return; }
+  if (m.t === "hello") { $("fw").textContent = m.fw + " · " + m.chip + " · " + (m.hz / 1000) + " kHz"; return; }
+  if (m.t !== "bus" || m.bus > 1) return;
+  if (m.ok === undefined) return;
+  state.last[m.bus] = m;
+  const lv = diagnose(m).level;
+  state.hist[m.bus].push(m.addr < 0 ? "nf" : lv === "ok" ? "ok" : lv === "warn" ? "part" : "no");
+  if (state.hist[m.bus].length > 200) state.hist[m.bus].shift();
+  if (!quiet) refresh();
+}
+function refresh() {
+  if (state.paused) return;
+  render(0); render(1); renderSummary();
+  const lg = $("log"); lg.textContent = state.log.slice(-200).join("\n"); lg.scrollTop = lg.scrollHeight;
+}
+function setSource(kind, text) { state.source = kind; $("srcLamp").className = "lamp " + (kind === "live" ? "live" : kind === "rec" ? "rec" : ""); $("srcText").textContent = text; }
+
+// ---- recorded snapshot (from the board, captured before this page opened)
+if (SNAPSHOT) {
+  SNAPSHOT.lines.forEach(l => ingest(l, true));
+  setSource("rec", "Recorded " + SNAPSHOT.captured + " · not live");
+}
+refresh();
+
+// ---- live serial (Chrome / Edge)
+let port = null, reader = null, keep = false;
+async function connect() {
+  if (!("serial" in navigator)) { alert("This browser can't open serial ports. Open this page in Chrome or Edge."); return; }
+  if (port) return disconnect();
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    await port.setSignals({ dataTerminalReady: false, requestToSend: false });
+  } catch (e) { port = null; setSource("none", "Could not open the port: " + e.message); return; }
+  state.last = [null, null]; state.hist = [[], []]; state.log = [];
+  setSource("live", "Live · 115200 baud"); refresh();
+  $("btnConnect").textContent = "Disconnect"; $("btnReset").disabled = false; $("btnPause").disabled = false;
+  keep = true; readLoop();
+}
+async function readLoop() {
+  const dec = new TextDecoder(); let buf = "";
+  while (port && port.readable && keep) {
+    reader = port.readable.getReader();
+    try {
+      for (;;) {
+        const { value, done } = await reader.read(); if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let k; while ((k = buf.indexOf("\n")) >= 0) { const l = buf.slice(0, k).replace(/\r$/, ""); buf = buf.slice(k + 1); if (l) ingest(l); }
+      }
+    } catch (e) { setSource("none", "Connection lost: " + e.message); keep = false; }
+    finally { reader.releaseLock(); }
+  }
+}
+async function disconnect() {
+  keep = false;
+  try { if (reader) await reader.cancel(); } catch {}
+  try { await port.close(); } catch {}
+  port = null; setSource("none", "Disconnected");
+  $("btnConnect").textContent = "Connect to board"; $("btnReset").disabled = true; $("btnPause").disabled = true;
+}
+async function resetBoard() {
+  if (!port) return;
+  await port.setSignals({ dataTerminalReady: false, requestToSend: true });
+  await new Promise(r => setTimeout(r, 150));
+  await port.setSignals({ dataTerminalReady: false, requestToSend: false });
+  state.last = [null, null]; state.hist = [[], []]; refresh();
+}
+$("btnConnect").onclick = connect;
+$("btnReset").onclick = resetBoard;
+$("btnPause").onclick = () => { state.paused = !state.paused; $("btnPause").textContent = state.paused ? "Resume" : "Pause"; if (!state.paused) refresh(); };
+$("btnCopy").onclick = () => navigator.clipboard.writeText(state.log.join("\n"));
+</script>
+</body>
+</html>

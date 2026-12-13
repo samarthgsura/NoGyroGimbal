@@ -1,0 +1,10 @@
+.build/
+build/
+__pycache__/
+*.pyc
+*.pdb
+*.exe
+tests/host/test_logic
+node_modules/
+.DS_Store
+Thumbs.db

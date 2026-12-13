@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1260 820" width="1260" height="820" font-family="Segoe UI, Arial, sans-serif">
+  <title>NoGyroGimbal wiring: ESP32-S3, MPU6500 payload IMU, two MG90S servos, external 5 V supply</title>
+  <rect width="1260" height="820" fill="#F7F7F4"/>
+  <text x="40" y="48" font-size="26" font-weight="600" fill="#15212C">NoGyroGimbal wiring (feedback-only build)</text>
+  <text x="40" y="76" font-size="15" fill="#4A5561">Pins match firmware/feedback_only/feedback_only.ino. Lines that cross without a dot are not connected.</text>
+
+  <!-- ESP32-S3 -->
+  <rect x="420" y="170" width="220" height="400" rx="10" fill="#1F2B36"/>
+  <text x="530" y="205" font-size="18" font-weight="600" fill="#F3F2EE" text-anchor="middle">ESP32-S3</text>
+  <text x="530" y="226" font-size="13" fill="#B9C6CF" text-anchor="middle">N16R8 dev board</text>
+  <g font-size="14" fill="#F3F2EE" text-anchor="end">
+    <text x="630" y="225">3V3</text><text x="630" y="265">GND</text>
+    <text x="630" y="325">GPIO 6</text><text x="630" y="365">GPIO 7</text>
+    <text x="630" y="425">GPIO 4</text><text x="630" y="500">GPIO 5</text>
+  </g>
+  <text x="530" y="555" font-size="14" fill="#F3F2EE" text-anchor="middle">GND</text>
+  <text x="430" y="375" font-size="14" fill="#F3F2EE">USB</text>
+
+  <!-- USB to PC -->
+  <rect x="60" y="330" width="290" height="88" rx="8" fill="#FFFFFF" stroke="#9AA5B1"/>
+  <text x="76" y="356" font-size="16" font-weight="600" fill="#15212C">USB (CH343) to PC</text>
+  <text x="76" y="378" font-size="13" fill="#4A5561">Board power, upload, serial 115200</text>
+  <text x="76" y="398" font-size="13" fill="#4A5561">Live digital twin via Web Serial</text>
+  <line x1="350" y1="371" x2="420" y2="371" stroke="#555" stroke-width="3"/>
+
+  <!-- MPU6500 -->
+  <rect x="820" y="90" width="220" height="160" rx="8" fill="#5B3F8C"/>
+  <text x="930" y="122" font-size="17" font-weight="600" fill="#FFFFFF" text-anchor="middle">MPU6500 IMU</text>
+  <text x="930" y="142" font-size="12" fill="#E2D9F3" text-anchor="middle">on the payload platform</text>
+  <g font-size="13" fill="#FFFFFF"><text x="830" y="114">VCC</text><text x="830" y="144">GND</text><text x="830" y="174">SDA</text><text x="830" y="204">SCL</text><text x="830" y="234">AD0</text></g>
+  <text x="900" y="234" font-size="12" fill="#E2D9F3">to GND or open (0x68)</text>
+
+  <!-- Servos -->
+  <rect x="820" y="330" width="220" height="100" rx="8" fill="#2E2E2E"/>
+  <text x="930" y="362" font-size="16" font-weight="600" fill="#FFFFFF" text-anchor="middle">Roll MG90S</text>
+  <g font-size="12" fill="#DDD"><text x="830" y="359">SIG</text><text x="1000" y="384">+5V</text><text x="1000" y="409">GND</text></g>
+  <rect x="820" y="470" width="220" height="100" rx="8" fill="#2E2E2E"/>
+  <text x="930" y="502" font-size="16" font-weight="600" fill="#FFFFFF" text-anchor="middle">Pitch MG90S</text>
+  <g font-size="12" fill="#DDD"><text x="830" y="499">SIG</text><text x="1000" y="524">+5V</text><text x="1000" y="549">GND</text></g>
+  <text x="930" y="318" font-size="12" fill="#4A5561" text-anchor="middle">servo wires: orange SIG · red +5V · brown GND</text>
+
+  <!-- 5 V supply -->
+  <rect x="1060" y="620" width="170" height="90" rx="8" fill="#FFFFFF" stroke="#9AA5B1"/>
+  <text x="1145" y="652" font-size="15" font-weight="600" fill="#15212C" text-anchor="middle">External 5 V</text>
+  <text x="1145" y="672" font-size="13" fill="#4A5561" text-anchor="middle">2 A or more</text>
+  <text x="1104" y="700" font-size="16" fill="#15212C" text-anchor="middle">−</text>
+  <text x="1174" y="700" font-size="16" fill="#C0392B" text-anchor="middle">+</text>
+
+  <g fill="none" stroke-width="3" stroke-linejoin="round">
+    <!-- 3V3 -->
+    <polyline points="640,220 700,220 700,110 820,110" stroke="#D35400"/>
+    <!-- GND to IMU -->
+    <polyline points="640,260 720,260 720,140 820,140" stroke="#222"/>
+    <!-- SDA / SCL -->
+    <polyline points="640,320 740,320 740,170 820,170" stroke="#2471A3"/>
+    <polyline points="640,360 760,360 760,200 820,200" stroke="#1E8449"/>
+    <!-- PWM -->
+    <polyline points="640,420 780,420 780,355 820,355" stroke="#B7950B"/>
+    <polyline points="640,495 820,495" stroke="#B7950B"/>
+    <!-- GND rail and +5V rail -->
+    <polyline points="1100,405 1100,620" stroke="#222"/>
+    <polyline points="1170,380 1170,620" stroke="#C0392B"/>
+    <polyline points="1040,405 1100,405" stroke="#222"/>
+    <polyline points="1040,545 1100,545" stroke="#222"/>
+    <polyline points="1040,380 1170,380" stroke="#C0392B"/>
+    <polyline points="1040,520 1170,520" stroke="#C0392B"/>
+    <!-- common ground from ESP32 -->
+    <polyline points="530,570 530,590 1100,590" stroke="#222"/>
+    <!-- capacitor across the rails -->
+    <polyline points="1100,470 1128,470" stroke="#222"/>
+    <polyline points="1142,470 1170,470" stroke="#C0392B"/>
+  </g>
+  <line x1="1128" y1="456" x2="1128" y2="484" stroke="#222" stroke-width="4"/>
+  <line x1="1142" y1="456" x2="1142" y2="484" stroke="#C0392B" stroke-width="4"/>
+  <text x="1092" y="452" font-size="12" fill="#4A5561" text-anchor="end">470–1000 µF</text>
+  <text x="1158" y="500" font-size="12" fill="#C0392B">+</text>
+  <g fill="#222"><circle cx="1100" cy="545" r="5"/><circle cx="1100" cy="590" r="5"/><circle cx="1100" cy="470" r="5"/></g>
+  <g fill="#C0392B"><circle cx="1170" cy="520" r="5"/><circle cx="1170" cy="470" r="5"/></g>
+
+  <!-- labels on wires -->
+  <g font-size="12" fill="#4A5561">
+    <text x="650" y="212">3.3 V</text><text x="650" y="312">SDA</text><text x="650" y="352">SCL</text>
+    <text x="650" y="412">roll PWM 50 Hz</text><text x="650" y="487">pitch PWM 50 Hz</text>
+    <text x="560" y="610">common ground (servo − to ESP32 GND)</text>
+  </g>
+
+  <!-- rules -->
+  <rect x="40" y="640" width="900" height="140" rx="8" fill="#FFFFFF" stroke="#E07B39" stroke-width="2"/>
+  <text x="60" y="670" font-size="16" font-weight="600" fill="#A4501C">Power rules</text>
+  <g font-size="14" fill="#15212C">
+    <text x="60" y="696">1. Never power the servos from the ESP32’s 3.3 V pin (or its 5 V pin). Use the external 5 V supply.</text>
+    <text x="60" y="720">2. Join the grounds: the supply’s − must connect to ESP32 GND, or the servo signals mean nothing.</text>
+    <text x="60" y="744">3. Don’t feed the external 5 V into the ESP32 while USB is plugged in. Join only the grounds.</text>
+    <text x="60" y="768">4. Put the 470–1000 µF capacitor (10 V or more, stripe to −) close to the servo connectors.</text>
+  </g>
+</svg>
